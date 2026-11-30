@@ -67,6 +67,20 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+DXF AUTOCAD 2000 COME LA TAVOLA DI RIFERIMENTO (versione 58)
+- Il DXF ora è in formato AutoCAD 2000 (AC1015): polilinee leggere, retini, MTEXT.
+- Linee tratteggiate e tratto-punto: un'unica polilinea con il tipo di linea del layer
+  (assi -Wsc Assi TRATTOPUNTO; interruzioni -Wsc Linee sez DIVIDI2; nascoste NASCOSTA), in tutte le tavole.
+- Quote nello stile WSC anche nel PDF: stili "Wsc-Quote n-mm" (DIMSCALE n/10, testo 2 mm, terminale
+  "Wsc - Quota", valori misurati). Quota angolare vera nel dettaglio in pianta.
+- Golfari evidenziati con retino pieno (-Wsc Architet) in pianta, sezione (con il foro) e dettaglio.
+- Posizionamento golfari impaginato come Tavola_esempio: pianta senza riquadro sopra y 157, quota totale
+  da spigolo a spigolo fuori dalla catena di ogni trave (tolta la quota L), etichette G 2 mm con richiamo
+  e freccia piena, riquadri delle sezioni da x 8 a 411 (divisione a y 95), titoli Arial 3 mm, scala 2,5 mm.
+- Nomi dei blocchi con la tavola: PB_VISTA_PIANTA_Concio P1-P2, PB_GOLFARE_1_Concio P1-P2,
+  PB_CARTIGLIO_Sollevamento Concio P1-P2…; così non si confondono incollando più tavole nello stesso file.
+- Bordo del foglio A3 fuori dalla cornice.
+
 CARTIGLIO WSC E VISTE COME BLOCCHI (versione 57)
 - Cartiglio WSC in tutte le tavole (dal file CartiglioA3.dxf, 410 x 30 mm sul bordo inferiore):
   COMMESSA, COMMITTENTE, CLIENTE, REV., DATA, MOTIVO EMISSIONE, FASE, ESEGUITO, VERIFICATO,

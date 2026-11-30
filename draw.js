@@ -205,6 +205,11 @@
   /** cartiglio di tutte le tavole; title = titolo dell'elaborato; notes = righe brevi sopra il cartiglio, a sinistra */
   function cartWSC(P, title, notes) {
     const I = SHEET.info || {}, X0 = 5, Y0 = 5, today = new Date().toLocaleDateString('it-IT');
+    // nome della tavola per i blocchi del DXF: elemento (concio, marca) e, per le tavole diverse dal posizionamento, il tipo
+    if (!P.blockTag) { const t = String(title || ''), m = /^(.*?) - (.*)$/.exec(t), kind = m ? m[1] : '', name = m ? m[2] : t;
+      P.blockTag = /^Posizionamento golfari/i.test(kind) ? name : /sollevamento/i.test(kind) ? (/^Golfare/i.test(kind) ? 'Golfare ' : 'Sollevamento ') + name : /^Appoggi/i.test(kind) ? 'Appoggi ' + name : name; }
+    // bordo del foglio A3 (fuori dalla cornice)
+    P.push({t: 'line', a: [0, 0], b: [420, 0], layer: 'CORNICE', w: 0.1}, {t: 'line', a: [420, 0], b: [420, 297], layer: 'CORNICE', w: 0.1}, {t: 'line', a: [420, 297], b: [0, 297], layer: 'CORNICE', w: 0.1}, {t: 'line', a: [0, 297], b: [0, 0], layer: 'CORNICE', w: 0.1});
     const tx = (x, y, txt, cap, opt = {}) => { if (!txt) return; const s = cap / 0.73, wmax = opt.w; let t = String(txt);
       if (wmax) { const per = cap * 0.62, n = Math.floor(wmax / per); if (t.length > n) { if (opt.shrink && cap * n / t.length >= cap * 0.75) return tx(x, y, t, cap * n / t.length, {...opt, shrink: false}); t = t.slice(0, Math.max(1, n - 1)) + '…'; } }
       P.push({t: 'text', p: [X0 + x, Y0 + y], txt: t, s, layer: opt.red ? 'CARTROSSO' : 'TESTI', align: opt.align || 'left', bold: !!opt.b, role: opt.b ? 'cartB' : 'cart'}); };
@@ -359,7 +364,7 @@
 
   // ------------------------------------------------------------------ VISTE (blocchi nel DXF)
   function tagViews(P, views) {
-    const vs = views.filter(v => v.S); const pts = p => [p.a, p.b, p.c, p.p, p.d, ...(p.pts || [])].filter(Boolean);
+    const vs = views.filter(v => v.S); const pts = p => [p.a, p.b, p.c, p.p, p.d, ...(p.pts || []), ...((p.paths || []).flat())].filter(Boolean);
     const inBox = (q, b) => q[0] >= b[0] - 0.01 && q[0] <= b[0] + b[2] + 0.01 && q[1] >= b[1] - 0.01 && q[1] <= b[1] + b[3] + 0.01;
     const viewOf = p => { const q = pts(p); if (!q.length) return null; return vs.find(v => q.every(x => inBox(x, v.box))) || null; };
     const byDim = new Map(); P.forEach(p => { if (p.t === 'dim') { const v = viewOf(p); if (v) byDim.set(p.id, v); } });
@@ -372,6 +377,39 @@
   // nel PDF si disegnano come sempre. a, b = origini delle linee di riferimento; d = punto sulla linea di quota.
   let DIMSEQ = 0;
   function dimOf(P, info, draw) { const i0 = P.length; draw(); const id = ++DIMSEQ; for (let i = i0; i < P.length; i++) P[i].dim = id; P.push({t: 'dim', id, ...info}); }
+  /**
+   * Disegno di una quota nello stile "Wsc-Quote" del riferimento (in mm di carta), uguale nel PDF e nel blocco *D del DXF:
+   * linee di riferimento dall'oggetto alla linea di quota, linea di quota senza prolungamenti, terminale "Wsc - Quota"
+   * (tratto lungo la quota, tratto lungo il riferimento, tratto a 45°, ±1 mm), testo alto 2 mm, 1 mm sopra la linea, allineato alla quota.
+   * Quote angolari (kind 'ang'): arco di raggio r attorno a c fra a0 e a1 (gradi), terminali agli estremi, testo fuori dall'arco.
+   */
+  const DIM_TXT = 2, DIM_GAP = 1;
+  function dimPrims(d) {
+    const out = [], L = (a, b) => out.push({t: 'line', a, b, layer: 'QUOTE', w: 0.18}), rd = Math.PI / 180;
+    const tick = (c, rot) => out.push({t: 'tick', c, rot, layer: 'QUOTE'});
+    const txt = String(d.txt == null ? '' : d.txt);
+    if (d.kind === 'ang') {
+      const c = d.c, r = d.r, a0 = d.a0, a1 = d.a1, at = a => [c[0] + r * Math.cos(a * rd), c[1] + r * Math.sin(a * rd)];
+      (d.lines || []).forEach(a => L(c, [c[0] + (r + 1.5) * Math.cos(a * rd), c[1] + (r + 1.5) * Math.sin(a * rd)]));
+      out.push({t: 'arc', c, r, a0, a1, layer: 'QUOTE', w: 0.18}); tick(at(a0), a0 + 90); tick(at(a1), a1 + 90);
+      const am = (a0 + a1) / 2; let rot = am - 90; while (rot > 90) rot -= 180; while (rot <= -90) rot += 180;
+      if (txt) out.push({t: 'text', p: [c[0] + (r + DIM_GAP + DIM_TXT / 2) * Math.cos(am * rd), c[1] + (r + DIM_GAP + DIM_TXT / 2) * Math.sin(am * rd)], txt, s: DIM_TXT / 0.75, layer: 'QUOTE', role: 'quote', align: 'center', rot, dimTxt: true});
+      return out;
+    }
+    const a = d.a, b = d.b, D = d.d;
+    let u = d.al ? [b[0] - a[0], b[1] - a[1]] : [Math.cos((d.ang || 0) * rd), Math.sin((d.ang || 0) * rd)]; const lu = Math.hypot(u[0], u[1]) || 1; u = [u[0] / lu, u[1] / lu];
+    const on = q => { const t = (q[0] - D[0]) * u[0] + (q[1] - D[1]) * u[1]; return [D[0] + u[0] * t, D[1] + u[1] * t]; };
+    const A = on(a), B = on(b);
+    [[a, A], [b, B]].forEach(([q, Q]) => { if (Math.hypot(Q[0] - q[0], Q[1] - q[1]) > 0.05) L(q, Q); });
+    L(A, B); const ang = Math.atan2(u[1], u[0]) / rd; tick(A, ang); tick(B, ang);
+    let rot = ang; while (rot > 90) rot -= 180; while (rot <= -90) rot += 180;
+    const up = [-Math.sin(rot * rd), Math.cos(rot * rd)], m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], h = DIM_GAP + DIM_TXT / 2;
+    if (txt) out.push({t: 'text', p: [m[0] + up[0] * h, m[1] + up[1] * h], txt, s: DIM_TXT / 0.75, layer: 'QUOTE', role: 'quote', align: 'center', rot, dimTxt: true});
+    return out;
+  }
+  /** terminale "Wsc - Quota" (±1 mm di carta) come segmenti */
+  const tickSegs = (c, rot, k = 1) => { const r = rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), T = (x, y) => [c[0] + k * (x * cs - y * sn), c[1] + k * (x * sn + y * cs)];
+    return [[T(-1, 0), T(1, 0)], [T(0, -1), T(0, 1)], [T(-0.7071, -0.7071), T(0.7071, 0.7071)]]; };
 
   // ------------------------------------------------------------------ STILE DELLE TAVOLE
   // dal disegno di riferimento WSC 0059_V1_PD0006_B: titoli in Arial con "SCALA 1:n" sotto, quote e note in
@@ -379,13 +417,17 @@
   // cartiglio in Arial Narrow, etichette blu in riquadro, baricentro in rosso, assi tratto-punto.
   const STY = {
     pdf: {FUNI: [0, 60, 220], GOLFARI: [70, 70, 70], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [120, 120, 120], QUOTE: [0, 0, 0], BARICENTRO: [220, 30, 30],
-      ORIGINE: [0, 130, 60], TESTI: [0, 0, 0], TITOLI: [0, 0, 0], SCALA: [110, 110, 110], CORNICE: [0, 0, 0], SEZIONI: [0, 60, 220], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [130, 130, 130], CARTROSSO: [165, 0, 0], CARTGRIGIO: [237, 237, 237]},
+      ORIGINE: [0, 130, 60], TESTI: [0, 0, 0], TITOLI: [0, 0, 0], SCALA: [110, 110, 110], CORNICE: [0, 0, 0], SEZIONI: [0, 60, 220], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [130, 130, 130], CARTROSSO: [165, 0, 0], CARTGRIGIO: [237, 237, 237], RETINO: [250, 150, 140], SEZLINE: [0, 0, 0]},
     // layer DXF: nome, colore ACI, tipo di linea del layer, colore della singola entità (facoltativo)
     dxf: {CONTORNI: ['-Wsc AccProsp', 7, 'CONTINUOUS'], VISTA_3D: ['-Wsc Retini 8', 8, 'CONTINUOUS'], QUOTE: ['-Wsc Quote', 5, 'CONTINUOUS'],
       TESTI: ['-Wsc TestoB', 7, 'CONTINUOUS'], TITOLI: ['07_TITOLI', 4, 'CONTINUOUS'], SCALA: ['07_TITOLI', 4, 'CONTINUOUS', 2], ASSI: ['-Wsc Assi', 61, 'TRATTOPUNTO'],
       FUNI: ['-Wsc Funi', 5, 'CONTINUOUS'], GOLFARI: ['-Wsc AccSez', 3, 'CONTINUOUS'], BARICENTRO: ['-Wsc TestoR', 12, 'CONTINUOUS', 10], ORIGINE: ['-Wsc TestoR', 12, 'CONTINUOUS', 3],
       SEZIONI: ['-Wsc TestoR', 12, 'CONTINUOUS', 160], CORNICE: ['-Wsc Cartiglio', 7, 'CONTINUOUS'], TAGLIO: ['-Wsc AccSez', 3, 'CONTINUOUS'], APPOGGI: ['-Wsc AccSez', 3, 'CONTINUOUS'],
-      CONCI: ['-Wsc Retini 8', 8, 'CONTINUOUS'], CARTIGLIO: ['-Wsc TestoB', 7, 'CONTINUOUS'], CARTROSSO: ['-Wsc TestoR', 12, 'CONTINUOUS'], CARTGRIGIO: ['-Wsc TestoR', 12, 'CONTINUOUS', 254]},
+      CONCI: ['-Wsc Retini 8', 8, 'CONTINUOUS'], CARTIGLIO: ['-Wsc TestoB', 7, 'CONTINUOUS'], CARTROSSO: ['-Wsc TestoR', 12, 'CONTINUOUS'], CARTGRIGIO: ['-Wsc TestoR', 12, 'CONTINUOUS', 254],
+      RETINO: ['-Wsc Architet', 11, 'CONTINUOUS'], SEZLINE: ['-Wsc Linee sez', 4, 'DIVIDI2']},
+    // tipi di linea: nel DXF quelli del riferimento (polilinea unica, tipo di linea del layer); nel PDF lo stesso disegno, in mm di carta
+    lt: {TRATTOPUNTO: [0.5, -0.25, 0, -0.25], NASCOSTA: [0.25, -0.125], DIVIDI2: [0.25, -0.125, 0, -0.125, 0, -0.125]},
+    ltPdf: {TRATTOPUNTO: [3, 0.8, 0.25, 0.8], NASCOSTA: [2, 1], DIVIDI2: [2, 0.6, 0.25, 0.6, 0.25, 0.6]},
     // caratteri: nel PDF Helvetica (scala orizzontale e corsivo), nel DXF gli stili di testo del disegno di riferimento
     font: {quote: {pdf: 'italic', hs: 0.82, dxf: 'Wsc-Quote'}, titolo: {pdf: 'normal', hs: 1, dxf: 'ARIAL'}, scala: {pdf: 'normal', hs: 0.9, dxf: 'ROMANS'},
       cart: {pdf: 'normal', hs: 0.84, dxf: 'Wsc-Cart00'}, cartB: {pdf: 'bold', hs: 0.84, dxf: 'Wsc-Cart01'}}
@@ -402,20 +444,16 @@
       if (p.t === 'text') {
         const m = !p.rot && TITLE_RE.exec(p.txt);
         if (m && p.p[1] >= 36 && /^(PIANTA|PROSPETTO|SEZIONE|DETTAGLIO|VISTA|SCHEMA|POSIZION)/i.test(m[1])) { // titolo (3,5 mm) + "SCALA 1:n" (3 mm) sotto, come nel riferimento
-          const s = 3.5 / 0.73, y0 = p.p[1] + 0.5;
+          const s = 3 / 0.75, y0 = p.p[1] + 0.5; // titolo Arial 3 mm, scala romans 2,5 mm (come nel riferimento)
           out.push({...p, p: [p.p[0], y0], txt: m[1].trim().toUpperCase().replace(/ – /g, ' - '), s, layer: 'TITOLI', bold: false, role: 'titolo'});
-          out.push({...p, p: [p.p[0], y0 - 4.3], txt: 'SCALA ' + m[2], s: 3 / 0.73, layer: 'SCALA', bold: false, role: 'scala'}); continue;
+          out.push({...p, p: [p.p[0], y0 - 4.3], txt: 'SCALA ' + m[2], s: 2.5 / 0.75, layer: 'SCALA', bold: false, role: 'scala'}); continue;
         }
         if (p.p[1] < 35.5 && !p.rot) p.role = p.bold ? 'cartB' : 'cart'; // cartiglio (tutte le tavole: 5–35 mm)
         else if (/^SCALA \d/.test(p.txt)) { p.layer = 'SCALA'; p.role = 'scala'; }
-        else if ((p.bold || p.s >= 2.6) && p.layer === 'TESTI' && /^(PIANTA|PROSPETTO|SEZIONE|DETTAGLIO|VISTA|SCHEMA)/.test(p.txt)) { p.layer = 'TITOLI'; p.role = 'titolo'; p.bold = false; p.s = 3.5 / 0.73; }
+        else if ((p.bold || p.s >= 2.6) && p.layer === 'TESTI' && /^(PIANTA|PROSPETTO|SEZIONE|DETTAGLIO|VISTA|SCHEMA)/.test(p.txt)) { p.layer = 'TITOLI'; p.role = 'titolo'; p.bold = false; p.s = 3 / 0.75; }
         else p.role = 'quote';
       }
       out.push(p);
-      // terminale delle quote come il blocco "Wsc - Quota": tratto a 45° con una piccola croce
-      if (p.t === 'line' && p.layer === 'QUOTE') { const dx = p.b[0] - p.a[0], dy = p.b[1] - p.a[1], L = Math.hypot(dx, dy);
-        if (L > 0.8 && L < 3.5 && Math.abs(Math.abs(dx) - Math.abs(dy)) < 0.05 * L) { const c = [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], h = L * 0.36;
-          out.push({t: 'line', a: [c[0] - h, c[1]], b: [c[0] + h, c[1]], layer: 'QUOTE', w: 0.13}, {t: 'line', a: [c[0], c[1] - h], b: [c[0], c[1] + h], layer: 'QUOTE', w: 0.13}); } }
     }
     return out;
   }
@@ -427,8 +465,14 @@
     const Hh = 297, Y = y => Hh - y;
     const setFont = p => { const f = STY.font[p.role || 'quote'] || STY.font.quote; let st = f.pdf; if (p.bold && f.pdf === 'italic') st = 'bolditalic'; else if (p.bold) st = 'bold';
       doc.setFont('helvetica', st); doc.setFontSize(p.s / 0.3528); return f.hs; };
-    for (const p of prims) {
+    const ltOf = p => p.ltype || (STY.dxf[p.layer] && STY.dxf[p.layer][2] !== 'CONTINUOUS' ? STY.dxf[p.layer][2] : null);
+    const path = (pts, close) => { pts.forEach((q, i) => i ? doc.lineTo(q[0], Y(q[1])) : doc.moveTo(q[0], Y(q[1]))); if (close) doc.close(); };
+    const draw = p => {
       const c = STY.pdf[p.layer] || [0, 0, 0];
+      if (p.t === 'tick') { doc.setDrawColor(...c); doc.setLineWidth(0.18); tickSegs(p.c, p.rot).forEach(([a, b]) => doc.line(a[0], Y(a[1]), b[0], Y(b[1]))); return; }
+      if (p.t === 'pline') { if (p.pts.length < 2) return; const lt = ltOf(p), pat = lt && STY.ltPdf[lt]; doc.setDrawColor(...c); doc.setLineWidth(p.w || 0.25);
+        if (pat) doc.setLineDashPattern(pat, 0); path(p.pts, p.closed); doc.stroke(); if (pat) doc.setLineDashPattern([], 0); return; }
+      if (p.t === 'hatch') { doc.setFillColor(...(p.fill || c)); p.paths.forEach(q => path(q, true)); if (p.paths.length > 1) doc.fillEvenOdd(); else doc.fill(); return; }
       if (p.t === 'line') { doc.setDrawColor(...c); doc.setLineWidth(p.w); if (p.lt) doc.setLineDashPattern(p.lt, 0); doc.line(p.a[0], Y(p.a[1]), p.b[0], Y(p.b[1])); if (p.lt) doc.setLineDashPattern([], 0); }
       else if (p.t === 'circle') { doc.setDrawColor(...c); doc.setLineWidth(p.w || 0.25); doc.circle(p.c[0], Y(p.c[1]), p.r, 'S'); }
       else if (p.t === 'sector') {
@@ -438,10 +482,12 @@
         doc.lines(lines, pts[0][0], pts[0][1], [1, 1], 'F', true);
       } else if (p.t === 'arc') { doc.setDrawColor(...c); doc.setLineWidth(p.w || 0.25); const n = Math.max(8, Math.ceil(Math.abs(p.a1 - p.a0) / 4)); let q = null;
         for (let i = 0; i <= n; i++) { const a = (p.a0 + (p.a1 - p.a0) * i / n) * Math.PI / 180, r = [p.c[0] + p.r * Math.cos(a), Y(p.c[1] + p.r * Math.sin(a))]; if (q) doc.line(q[0], q[1], r[0], r[1]); q = r; }
-      } else if (p.t === 'poly') { if (p.pts.length < 3) continue; doc.setFillColor(...(p.fill || c)); const q = p.pts.map(a => [a[0], Y(a[1])]), lines = [];
+      } else if (p.t === 'poly') { if (p.pts.length < 3) return; doc.setFillColor(...(p.fill || c)); const q = p.pts.map(a => [a[0], Y(a[1])]), lines = [];
         for (let i = 1; i < q.length; i++) lines.push([q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]]);
         doc.lines(lines, q[0][0], q[0][1], [1, 1], 'F', true);
       } else if (p.t === 'image') { try { doc.addImage(p.data, 'PNG', p.p[0], Y(p.p[1] + p.h), p.w, p.h); } catch (e) {}
+      } else if (p.t === 'tbox' && p.box) { const [w, h] = p.box, x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0];
+        doc.setFillColor(255, 255, 255); doc.setDrawColor(...c); doc.setLineWidth(0.2); doc.rect(x0, Y(p.p[1]) - h / 2, w, h, 'FD');
       } else if (p.t === 'tbox') { // riquadro con sfondo bianco sotto un testo (etichette)
         const fs = p.fs || p.s / 1.3, hs = setFont({...p, s: fs, role: p.role || 'quote', bold: p.bold === undefined ? true : p.bold});
         const w = doc.getTextWidth(p.txt) * hs, cap = fs * 0.72, pd = Math.max(0.8, cap * 0.45);
@@ -452,6 +498,11 @@
         const cy = p.s * 0.36, bx = x - Math.sin(a) * cy, by = y - Math.cos(a) * cy; // linea di base: maiuscole centrate sul punto
         doc.text(p.txt, bx, Y(by), {angle: p.rot || 0, baseline: 'alphabetic', horizontalScale: hs}); }
       else if (p.t === 'fillrect') { doc.setFillColor(...(p.fill || c)); doc.rect(p.x, Y(p.y + p.h), p.w, p.h, 'F'); }
+    };
+    for (const p of prims) {
+      if (p.dim != null) continue;                       // quote: ridisegnate nello stile WSC dalla loro definizione
+      if (p.t === 'dim') { dimPrims(p).forEach(draw); continue; }
+      draw(p);
     }
   }
 
@@ -460,49 +511,54 @@
   const DXFCOL = {FUNI: 6, GOLFARI: 2, ASSI: 8, CONTORNI: 7, VISTA_3D: 8, QUOTE: 4, BARICENTRO: 1, ORIGINE: 3, TESTI: 7, CORNICE: 7, SEZIONI: 3, TAGLIO: 7, APPOGGI: 8, CONCI: 9};
   function toDxf(prims, S) { return toDxfMulti([{prims, S}]); }
   function toDxfMulti(sheets) {
-    const o = [];
-    const g = (c, v) => o.push(String(c), String(v));
     const LT = {CONTINUOUS: ['Solid line', []], TRATTOPUNTO: ['Tratto punto __ . __ .', [0.5, -0.25, 0, -0.25]], NASCOSTA: ['Nascosta __ __ __', [0.25, -0.125]], DIVIDI2: ['Dividi (.5x) __..__..', [0.25, -0.125, 0, -0.125, 0, -0.125]]};
     const STYLES = [['STANDARD', 'romans.shx', 0.8, 5], ['Wsc-Quote', 'romans.shx', 0.8, 5], ['ROMANS', 'romans.shx', 0.9, 0], ['ARIAL', 'arial.ttf', 1, 0], ['Wsc-Cart00', 'ARIALN.TTF', 1, 0], ['Wsc-Cart01', 'ARIALNB.TTF', 1, 0]];
     const fontOf = r => (STY.font[r] || STY.font.quote);
     // ---- 1) per ogni tavola: primitive con lo stile, quote e blocchi riconosciuti
     const blockDefs = new Map(); // nome -> {ents: [...primitive in coordinate DXF], attr}
-    const dimStyles = new Map(); // nome -> {S: scala della tavola, lfac}
+    const dimStyles = new Map(); // nome -> {S: unità DXF per mm di carta, lfac}
+    // "Wsc-Quote 20-mm" come nel riferimento: DIMSCALE = unità per mm di carta / 10; DIMLFAC solo se la quota è in una scala diversa
+    const dsName = (vs, f) => { const lf = vs / f, n = `Wsc-Quote ${vs}-mm` + (Math.abs(lf - 1) > 1e-6 ? ` (in 1-${Math.round(f)})` : ''); if (!dimStyles.has(n)) dimStyles.set(n, {S: f, lfac: lf}); return n; };
     const entOut = [];           // [{kind: 'prim'|'insert'|'dim', ...}] in coordinate DXF
-    let ox = 0, dseq = 0, sheetN = 0;
+    let ox = 0, dseq = 0, sheetN = 0, TAG = '';
+    // nomi dei blocchi unici anche fra file diversi: al nome si aggiunge la tavola (es. "PB_VISTA_PIANTA_Concio P1-P2")
+    const tagged = n => TAG ? `${n}_${TAG}` : n;
     const sigOf = ents => JSON.stringify(ents.map(e0 => { const e = e0.p || e0; return [e.t, e.layer, ...(e.a || []), ...(e.b || []), ...(e.c || []), e.r, e.a0, e.a1, e.txt, ...(e.p || []), ...((e.pts || []).flat())].map(v => typeof v === 'number' ? Math.round(v * 100) / 100 : v); }));
     const defineBlock = (base, ents, attr) => { // nome con numero progressivo per forme diverse, stesso nome per forme uguali
-      const key = sigOf(ents) + '|' + (attr ? attr.tag : '');
+      const key = TAG + '|' + sigOf(ents) + '|' + (attr ? attr.tag : '');
       for (const [n, d] of blockDefs) if (d.key === key) return n;
-      let i = 1; while (blockDefs.has(`${base}_${i}`)) i++; const n = base === 'PB_CARTIGLIO' ? `${base}_${++sheetN}` : `${base}_${i}`;
+      if (base === 'PB_CARTIGLIO') { let n = tagged(base), j = 1; while (blockDefs.has(n)) n = tagged(`${base}_${++j}`); blockDefs.set(n, {key, ents, attr}); return n; }
+      let i = 1; while (blockDefs.has(tagged(`${base}_${i}`))) i++; const n = tagged(`${base}_${i}`);
       blockDefs.set(n, {key, ents, attr}); return n; };
     // gruppo di primitive (foglio o vista) -> entità DXF. f = unità DXF per mm di carta; M = carta -> coordinate DXF del gruppo
     function group(P, f, M) {
       const out = [], used = new Set();
       const trB = (p, base) => { const T = q => [(q[0] - base[0]) * f, (q[1] - base[1]) * f], c = {...p}; // relativo a un punto base (blocchi)
-        if (p.a && p.t === 'line') { c.a = T(p.a); c.b = T(p.b); } if (p.c) { c.c = T(p.c); c.r = p.r * f; } if (p.p) c.p = T(p.p); if (p.pts) c.pts = p.pts.map(T); if (p.s) c.s = p.s * f; if (p.fs) c.fs = p.fs * f;
+        if (p.a && p.t === 'line') { c.a = T(p.a); c.b = T(p.b); } if (p.c) { c.c = T(p.c); if (p.r != null) c.r = p.r * f; } if (p.p) c.p = T(p.p); if (p.pts) c.pts = p.pts.map(T); if (p.paths) c.paths = p.paths.map(q => q.map(T)); if (p.s) c.s = p.s * f; if (p.fs) c.fs = p.fs * f; c.f = f;
         if (p.t === 'fillrect') { const q = T([p.x, p.y]); c.x = q[0]; c.y = q[1]; c.w = p.w * f; c.h = p.h * f; } return c; };
-      const trM = p => { const c = trB(p, [0, 0]), T = q => M(q); if (p.a && p.t === 'line') { c.a = T(p.a); c.b = T(p.b); } if (p.c) c.c = T(p.c); if (p.p) c.p = T(p.p); if (p.pts) c.pts = p.pts.map(T);
+      const trM = p => { const c = trB(p, [0, 0]), T = q => M(q); if (p.a && p.t === 'line') { c.a = T(p.a); c.b = T(p.b); } if (p.c) c.c = T(p.c); if (p.p) c.p = T(p.p); if (p.pts) c.pts = p.pts.map(T); if (p.paths) c.paths = p.paths.map(q => q.map(T));
         if (p.t === 'fillrect') { const q = T([p.x, p.y]); c.x = q[0]; c.y = q[1]; } return c; };
       // quote
       const dims = new Map(); P.forEach((p, i) => { if (p.dim != null) { if (!dims.has(p.dim)) dims.set(p.dim, []); dims.get(p.dim).push(p); used.add(i); } });
-      P.forEach(p => { if (p.t !== 'dim') return; const parts = dims.get(p.id) || [];
+      P.forEach(p => { if (p.t !== 'dim') return;
+        if (p.kind === 'ang') { const bn = `*D${++dseq}`, ds = dsName(f, f); blockDefs.set(bn, {key: bn, ents: dimPrims(p).map(q => ({kind: 'prim', p: trM(q)})), anon: true});
+          out.push({kind: 'dim', ang3: true, bn, ds, c: M(p.c), p1: M([p.c[0] + Math.cos(p.a0 * Math.PI / 180), p.c[1] + Math.sin(p.a0 * Math.PI / 180)]), p2: M([p.c[0] + Math.cos(p.a1 * Math.PI / 180), p.c[1] + Math.sin(p.a1 * Math.PI / 180)]),
+            d: M([p.c[0] + p.r * Math.cos((p.a0 + p.a1) / 2 * Math.PI / 180), p.c[1] + p.r * Math.sin((p.a0 + p.a1) / 2 * Math.PI / 180)]), over: String(p.txt || '')}); return; }
         const dir = p.al ? [p.b[0] - p.a[0], p.b[1] - p.a[1]] : [Math.cos((p.ang || 0) * Math.PI / 180), Math.sin((p.ang || 0) * Math.PI / 180)], dl = Math.hypot(dir[0], dir[1]) || 1;
         const Lp = Math.abs(((p.b[0] - p.a[0]) * dir[0] + (p.b[1] - p.a[1]) * dir[1]) / dl);
         const txt = String(p.txt == null ? '' : p.txt), mN = /(\d+(?:[.,]\d+)?)/.exec(txt); let over = txt || ' ', vs = f;
         if (mN && Lp > 0.01) { const N = parseFloat(mN[1].replace(',', '.')), r = N / Lp, sc = SCALES.concat([300, 400]).find(x => Math.abs(x - r) <= x * 0.012);
           if (sc && !/[.,]/.test(mN[1])) { vs = sc; over = txt.slice(0, mN.index) + '<>' + txt.slice(mN.index + mN[1].length); if (over === '<>') over = ''; } }
-        const lf = vs / f, ds = `Wsc-Quote 1-${vs}` + (Math.abs(lf - 1) > 1e-6 ? ` (in 1-${Math.round(f)})` : ''); if (!dimStyles.has(ds)) dimStyles.set(ds, {S: f, lfac: lf});
-        const bn = `*D${++dseq}`; blockDefs.set(bn, {key: bn, ents: parts.map(q => ({kind: 'prim', p: trM(q)})), anon: true});
-        const tq = parts.find(q => q.t === 'text');
+        const ds = dsName(vs, f);
+        const bn = `*D${++dseq}`; blockDefs.set(bn, {key: bn, ents: dimPrims(p).map(q => ({kind: 'prim', p: trM(q)})), anon: true});
+        const tq = dimPrims(p).find(q => q.t === 'text');
         out.push({kind: 'dim', bn, ds, al: !!p.al, ang: p.ang || 0, a: M(p.a), b: M(p.b), d: M(p.d), tp: tq ? M(tq.p) : null, over}); });
       // cartiglio (fascia in basso)
       { const idx = []; P.forEach((p, i) => { if (used.has(i) || p.t === 'dim' || p.t === 'image') return; const ys = (p.t === 'fillrect' ? [[p.x, p.y + p.h]] : [p.a, p.b, p.c, p.p, ...(p.pts || [])].filter(Boolean)).map(q => q[1]); if (ys.length && Math.max(...ys) <= 35.5) idx.push(i); });
         if (idx.length) { idx.forEach(i => used.add(i)); const n = defineBlock('PB_CARTIGLIO', idx.map(i => ({kind: 'prim', p: trB(P[i], [5, 5])}))); out.push({kind: 'insert', name: n, p: M([5, 5]), sc: 1, rot: 0, layer: 'CORNICE'}); } }
-      // etichette con attributo
+      // etichette: riquadro (polilinea chiusa) e testo (MTEXT centrato), come nel riferimento
       P.forEach((p, i) => { if (used.has(i) || p.t !== 'tbox') return; const j = P.findIndex((q, jj) => jj > i && jj <= i + 3 && q.t === 'text' && q.txt === p.txt && Math.abs(q.p[0] - p.p[0]) < 0.01 && Math.abs(q.p[1] - p.p[1]) < 0.01); if (j < 0) return;
-        used.add(i); used.add(j); const t = P[j], base = p.p, nm = defineBlock(`PB_ETICHETTA_${p.layer}`, [{kind: 'prim', p: trB({...p, txt: 'X'.repeat(p.txt.length)}, base)}], {tag: 'NOME', t: trB(t, base)});
-        out.push({kind: 'insert', name: nm, p: M(base), sc: 1, rot: 0, layer: p.layer, attr: {tag: 'NOME', val: t.txt, t: trM(t)}}); });
+        used.add(i); used.add(j); out.push({kind: 'prim', p: trM(p)}, {kind: 'prim', p: {...trM(P[j]), lab: true}}); });
       // simbolo del baricentro
       P.forEach((p, i) => { if (used.has(i) || p.t !== 'sector') return; const c = p.c, r = p.r, near = q => q && Math.hypot(q[0] - c[0], q[1] - c[1]) < 1e-3;
         const grp = []; P.forEach((q, j) => { if (used.has(j)) return; if ((q.t === 'sector' || q.t === 'circle') && near(q.c) && Math.abs(q.r - r) < 1e-3) grp.push(j);
@@ -512,8 +568,8 @@
       P.forEach((p, i) => { if (used.has(i) || p.t !== 'circle' || p.layer !== 'QUOTE' || p.r > 1) return; used.add(i);
         out.push({kind: 'insert', name: defineBlock('PB_SPIGOLO', [{kind: 'prim', p: trB(p, p.c)}]), p: M(p.c), sc: 1, rot: 0, layer: 'QUOTE'}); });
       // golfari
-      { const gi = []; P.forEach((p, i) => { if (!used.has(i) && p.layer === 'GOLFARI' && p.t !== 'text') gi.push(i); });
-        const bb = i => { const p = P[i], q = [p.a, p.b, p.p, ...(p.pts || [])].filter(Boolean); if (p.c) q.push([p.c[0] - p.r, p.c[1] - p.r], [p.c[0] + p.r, p.c[1] + p.r]); return [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))]; };
+      { const gi = []; P.forEach((p, i) => { if (!used.has(i) && (p.layer === 'GOLFARI' || p.layer === 'RETINO') && p.t !== 'text') gi.push(i); });
+        const bb = i => { const p = P[i], q = [p.a, p.b, p.p, ...(p.pts || []), ...((p.paths || []).flat())].filter(Boolean); if (p.c) q.push([p.c[0] - p.r, p.c[1] - p.r], [p.c[0] + p.r, p.c[1] + p.r]); return [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))]; };
         const box = new Map(gi.map(i => [i, bb(i)])), grpOf = new Map(); let ng = 0;
         gi.forEach(i => { if (grpOf.has(i)) return; const st = [i]; grpOf.set(i, ++ng);
           while (st.length) { const a = box.get(st.pop()); gi.forEach(j => { if (grpOf.has(j)) return; const b = box.get(j); if (b[0] <= a[2] + 0.3 && b[2] >= a[0] - 0.3 && b[1] <= a[3] + 0.3 && b[3] >= a[1] - 0.3) { grpOf.set(j, ng); st.push(j); } }); } });
@@ -525,12 +581,13 @@
     }
     for (const sh of sheets) {
       const P = styleSheet(sh.prims), k = sh.sheetScale || sh.prims.sheetScale || sh.S, ox0 = ox;
+      TAG = String(sh.tag || sh.prims.blockTag || '').replace(/[<>\/\\":;?*|=,`]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120);
       // viste: blocchi in millimetri reali, inseriti nel foglio con il fattore di scala della vista
       const views = new Map(); P.forEach(p => { if (p.view) { if (!views.has(p.view.name)) views.set(p.view.name, {v: p.view, P: []}); views.get(p.view.name).P.push(p); } });
       const rest = P.filter(p => !p.view), dimIdsInView = new Set(); views.forEach(({P: VP}) => VP.forEach(p => { if (p.t === 'dim') dimIdsInView.add(p.id); }));
       for (const [name, {v, P: VP}] of views) {
         const ents = group(VP, v.S, q => [(q[0] - v.o[0]) * v.S, (q[1] - v.o[1]) * v.S]);
-        let bn = `PB_VISTA_${name}`, i = 1; while (blockDefs.has(bn)) bn = `PB_VISTA_${name}_${++i}`;
+        let bn = tagged(`PB_VISTA_${name}`), i = 1; while (blockDefs.has(bn)) bn = tagged(`PB_VISTA_${name}_${++i}`);
         blockDefs.set(bn, {key: bn, ents});
         entOut.push({kind: 'insert', name: bn, p: [v.o[0] * k + ox0, v.o[1] * k], sc: k / v.S, rot: 0, layer: 'CONTORNI'});
       }
@@ -538,75 +595,129 @@
       // immagini (loghi) non vanno nel DXF
       ox += (420 + 30) * k;
     }
-    // ---- 2) scrittura (DXF R12: si apre in tutte le versioni di AutoCAD)
-    g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$INSUNITS'); g(70, 4); g(9, '$LUPREC'); g(70, 0); g(0, 'ENDSEC');
-    g(0, 'SECTION'); g(2, 'TABLES');
-    g(0, 'TABLE'); g(2, 'LTYPE'); g(70, Object.keys(LT).length);
-    for (const [n, [ds, pat]] of Object.entries(LT)) { g(0, 'LTYPE'); g(2, n); g(70, 0); g(3, ds); g(72, 65); g(73, pat.length); g(40, pat.reduce((a, x) => a + Math.abs(x), 0)); pat.forEach(x => g(49, x)); }
-    g(0, 'ENDTAB');
-    const LAY = new Map([['0', [7, 'CONTINUOUS']]]); Object.values(STY.dxf).forEach(([n, c, lt]) => { if (!LAY.has(n)) LAY.set(n, [c, lt]); });
-    g(0, 'TABLE'); g(2, 'LAYER'); g(70, LAY.size);
-    for (const [n, [c, lt]] of LAY) { g(0, 'LAYER'); g(2, n); g(70, 0); g(62, c); g(6, lt); }
-    g(0, 'ENDTAB');
-    g(0, 'TABLE'); g(2, 'STYLE'); g(70, STYLES.length);
-    STYLES.forEach(([n, fnt, w, ob]) => { g(0, 'STYLE'); g(2, n); g(70, 0); g(40, 0); g(41, w); g(50, ob); g(71, 0); g(42, 2.5); g(3, fnt); g(4, ''); });
-    g(0, 'ENDTAB');
-    // stili di quota come "Wsc-Quote" del riferimento: terminale a blocco, testo sopra la linea, un fattore di scala per vista
-    g(0, 'TABLE'); g(2, 'DIMSTYLE'); g(70, dimStyles.size);
-    for (const [n, d] of dimStyles) { g(0, 'DIMSTYLE'); g(2, n); g(70, 0); g(3, ''); g(4, ''); g(5, 'WSC_QUOTA'); g(6, ''); g(7, '');
-      g(40, d.S); g(41, 1.0); g(42, 0.8); g(43, 3.75); g(44, 1.2); g(45, 0); g(46, 1.5); g(47, 0); g(48, 0); g(140, 1.8); g(141, 0); g(142, 0); g(143, 25.4); g(144, d.lfac); g(145, 0); g(146, 1); g(147, 0.6);
-      g(71, 0); g(72, 0); g(73, 0); g(74, 0); g(75, 0); g(76, 0); g(77, 1); g(78, 8); g(170, 0); g(171, 0); g(172, 1); g(173, 0); g(174, 0); g(175, 0); g(176, 256); g(177, 256); g(178, 256); }
-    g(0, 'ENDTAB'); g(0, 'ENDSEC');
-    // entità comuni (anche dentro i blocchi)
-    const L8 = (p, lay) => { const d = STY.dxf[lay || p.layer] || STY.dxf.CONTORNI; g(8, d[0]); if (d[3]) g(62, d[3]); if (d[2] !== 'CONTINUOUS') g(6, 'CONTINUOUS'); };
-    const f = v => v.toFixed(3);
-    const prim = p => {
-      if (p.t === 'line') { g(0, 'LINE'); L8(p); g(10, f(p.a[0])); g(20, f(p.a[1])); g(30, 0); g(11, f(p.b[0])); g(21, f(p.b[1])); g(31, 0); }
-      else if (p.t === 'arc') { g(0, 'ARC'); L8(p); g(10, f(p.c[0])); g(20, f(p.c[1])); g(30, 0); g(40, f(p.r)); g(50, (p.a0 % 360).toFixed(4)); g(51, (p.a1 % 360).toFixed(4)); }
-      else if (p.t === 'circle') { g(0, 'CIRCLE'); L8(p); g(10, f(p.c[0])); g(20, f(p.c[1])); g(30, 0); g(40, f(p.r)); }
-      else if (p.t === 'sector') {
-        for (let a = p.a0; a < p.a1; a += 15) { const b = Math.min(a + 15, p.a1), q = [p.c, [p.c[0] + p.r * Math.cos(a * Math.PI / 180), p.c[1] + p.r * Math.sin(a * Math.PI / 180)], [p.c[0] + p.r * Math.cos(b * Math.PI / 180), p.c[1] + p.r * Math.sin(b * Math.PI / 180)]];
-          g(0, 'SOLID'); L8(p); g(10, f(q[0][0])); g(20, f(q[0][1])); g(30, 0); g(11, f(q[1][0])); g(21, f(q[1][1])); g(31, 0); g(12, f(q[2][0])); g(22, f(q[2][1])); g(32, 0); g(13, f(q[2][0])); g(23, f(q[2][1])); g(33, 0); }
-      } else if (p.t === 'poly' && p.layer !== 'CONCI') {
-        g(0, 'POLYLINE'); L8(p); g(66, 1); g(70, 1); g(10, 0); g(20, 0); g(30, 0);
-        p.pts.forEach(q => { g(0, 'VERTEX'); L8(p); g(10, f(q[0])); g(20, f(q[1])); g(30, 0); }); g(0, 'SEQEND'); L8(p);
-      } else if (p.t === 'tbox') {
-        const fs = p.fs || p.s / 1.3, w = p.txt.length * fs * 0.55 * 0.82, pd = fs * 0.72 * 0.45, x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0];
-        const ch = fs * 0.36 + pd, q = [[x0 - pd, p.p[1] - ch], [x0 + w + pd, p.p[1] - ch], [x0 + w + pd, p.p[1] + ch], [x0 - pd, p.p[1] + ch]];
-        g(0, 'POLYLINE'); L8(p); g(66, 1); g(70, 1); g(10, 0); g(20, 0); g(30, 0); q.forEach(v => { g(0, 'VERTEX'); L8(p); g(10, f(v[0])); g(20, f(v[1])); g(30, 0); }); g(0, 'SEQEND'); L8(p);
-      } else if (p.t === 'fillrect') { g(0, 'SOLID'); L8(p); g(10, f(p.x)); g(20, f(p.y)); g(30, 0); g(11, f(p.x + p.w)); g(21, f(p.y)); g(31, 0); g(12, f(p.x)); g(22, f(p.y + p.h)); g(32, 0); g(13, f(p.x + p.w)); g(23, f(p.y + p.h)); g(33, 0);
-      } else if (p.t === 'text') text(p, 'TEXT');
+    // ---- 2) scrittura: DXF AutoCAD 2000 (AC1015) con polilinee leggere, retini, MTEXT e quote associate ai loro stili
+    const o = [], g = (c, v) => o.push(String(c), String(v)), f = v => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(4).replace(/\.?0+$/, '') || '0';
+    let HS = 0x20; const nh = () => (HS++).toString(16).toUpperCase();
+    const TB = {}; ['VPORT', 'LTYPE', 'LAYER', 'STYLE', 'VIEW', 'UCS', 'APPID', 'DIMSTYLE', 'BLOCK_RECORD'].forEach(n => { TB[n] = nh(); });
+    const hRoot = nh(), hGroup = nh(), hLayD = nh(), hPSN = nh(), hPH = nh(), hLayM = nh(), hLayP = nh();
+    const order = [...blockDefs.keys()].sort((x, y) => (x.startsWith('PB_VISTA') ? 1 : 0) - (y.startsWith('PB_VISTA') ? 1 : 0));
+    const BR = new Map(['*Model_Space', '*Paper_Space', 'Wsc - Quota', ...order].map(n => [n, nh()]));
+    const LTALL = {ByBlock: ['', []], ByLayer: ['', []], Continuous: ['Solid line', []], ...Object.fromEntries(Object.entries(STY.lt).map(([n, pat]) => [n, [LT[n][0], pat]]))};
+    const hLT = Object.fromEntries(Object.keys(LTALL).map(n => [n, nh()]));
+    const LAY = new Map([['0', [7, 'Continuous']], ['Defpoints', [7, 'Continuous']]]); Object.values(STY.dxf).forEach(([n, c, lt]) => { if (!LAY.has(n)) LAY.set(n, [c, lt === 'CONTINUOUS' ? 'Continuous' : lt]); });
+    const hST = Object.fromEntries(STYLES.map(s => [s[0], nh()]));
+    const DS = new Map([['Standard', null], ...dimStyles]);
+    const ownerMS = BR.get('*Model_Space');
+    const ltOfLayer = lay => (STY.dxf[lay] || STY.dxf.CONTORNI)[2];
+    const ent = (type, ow, p, lay) => { const d = STY.dxf[lay || p.layer] || STY.dxf.CONTORNI; g(0, type); g(5, nh()); g(330, ow); g(100, 'AcDbEntity'); g(8, d[0]);
+      if (p.ltype && p.ltype !== d[2]) g(6, p.ltype); const col = p.color != null ? p.color : d[3]; if (col != null) g(62, col); };
+    const mt = t => ascii(t);
+    const lw = (ow, p, pts, closed, lay) => { ent('LWPOLYLINE', ow, p, lay); g(100, 'AcDbPolyline'); g(90, pts.length); g(70, (closed ? 1 : 0) + 128); g(43, 0); pts.forEach(q => { g(10, f(q[0])); g(20, f(q[1])); }); };
+    const hatch = (ow, p, paths) => { ent('HATCH', ow, p); g(100, 'AcDbHatch'); g(10, 0); g(20, 0); g(30, 0); g(210, 0); g(220, 0); g(230, 1); g(2, 'SOLID'); g(70, 1); g(71, 0); g(91, paths.length);
+      paths.forEach((q, i) => { g(92, i ? 2 : 3); g(72, 0); g(73, 1); g(93, q.length); q.forEach(v => { g(10, f(v[0])); g(20, f(v[1])); }); g(97, 0); }); g(75, 0); g(76, 1); g(98, 0); };
+    const solid = (ow, p, q) => { ent('SOLID', ow, p); g(100, 'AcDbTrace'); [10, 11, 12, 13].forEach((c, i) => { g(c, f(q[i][0])); g(c + 10, f(q[i][1])); g(c + 20, 0); }); };
+    const ins = (ow, name, at, sc, rot, lay) => { ent('INSERT', ow, {}, lay); g(100, 'AcDbBlockReference'); g(2, name); g(10, f(at[0])); g(20, f(at[1])); g(30, 0); g(41, f(sc)); g(42, f(sc)); g(43, f(sc)); g(50, f(rot || 0)); };
+    const text = (ow, p) => {
+      const al = p.align === 'center' ? 1 : p.align === 'right' ? 2 : 0, ra = (p.rot || 0) * Math.PI / 180, ft = fontOf(p.role);
+      if (p.lab || p.dimTxt) { // MTEXT centrato sul punto (etichette e testi delle quote)
+        ent('MTEXT', ow, p); g(100, 'AcDbMText'); g(10, f(p.p[0])); g(20, f(p.p[1])); g(30, 0); g(40, f(p.s * 0.75)); g(41, 0); g(71, 5); g(72, 1); g(1, mt(p.txt)); g(7, ft.dxf); g(11, f(Math.cos(ra))); g(21, f(Math.sin(ra))); g(31, 0); return; }
+      const bx = p.p[0] + Math.sin(ra) * p.s * 0.35, by = p.p[1] - Math.cos(ra) * p.s * 0.35;
+      ent('TEXT', ow, p); g(100, 'AcDbText'); g(10, f(bx)); g(20, f(by)); g(30, 0); g(40, f(p.s * 0.75)); g(1, ascii(p.txt)); if (p.rot) g(50, f(p.rot));
+      g(41, ft.dxf === 'Wsc-Quote' ? 0.8 : ft.dxf === 'ROMANS' ? 0.9 : 1); if (ft.dxf === 'Wsc-Quote') g(51, 5); g(7, ft.dxf); if (al) { g(72, al); g(11, f(bx)); g(21, f(by)); g(31, 0); } g(100, 'AcDbText'); };
+    const prim = (p, ow) => {
+      if (p.t === 'line') { ent('LINE', ow, p); g(100, 'AcDbLine'); g(10, f(p.a[0])); g(20, f(p.a[1])); g(30, 0); g(11, f(p.b[0])); g(21, f(p.b[1])); g(31, 0); }
+      else if (p.t === 'arc') { ent('ARC', ow, p); g(100, 'AcDbCircle'); g(10, f(p.c[0])); g(20, f(p.c[1])); g(30, 0); g(40, f(p.r)); g(100, 'AcDbArc'); g(50, f(((p.a0 % 360) + 360) % 360)); g(51, f(((p.a1 % 360) + 360) % 360)); }
+      else if (p.t === 'circle') { ent('CIRCLE', ow, p); g(100, 'AcDbCircle'); g(10, f(p.c[0])); g(20, f(p.c[1])); g(30, 0); g(40, f(p.r)); }
+      else if (p.t === 'sector') { const pts = [p.c]; for (let a = p.a0; a <= p.a1 + 1e-6; a += Math.min(5, p.a1 - p.a0)) pts.push([p.c[0] + p.r * Math.cos(a * Math.PI / 180), p.c[1] + p.r * Math.sin(a * Math.PI / 180)]); hatch(ow, p, [pts]); }
+      else if (p.t === 'pline') { if (p.pts.length > 1) lw(ow, p, p.pts, p.closed); }
+      else if (p.t === 'hatch') hatch(ow, p, p.paths);
+      else if (p.t === 'tick') ins(ow, 'Wsc - Quota', p.c, (p.f || 1) / 10, p.rot, p.layer);
+      else if (p.t === 'poly' && p.layer !== 'CONCI') { if (p.pts.length === 3) solid(ow, p, [p.pts[0], p.pts[1], p.pts[2], p.pts[2]]); else if (p.pts.length > 3) hatch(ow, p, [p.pts]); }
+      else if (p.t === 'tbox') { let q;
+        if (p.box) { const [w, h] = p.box, x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0]; q = [[x0, p.p[1] - h / 2], [x0 + w, p.p[1] - h / 2], [x0 + w, p.p[1] + h / 2], [x0, p.p[1] + h / 2]]; }
+        else { const fs = p.fs || p.s / 1.3, w = p.txt.length * fs * 0.55 * 0.82, pd = fs * 0.72 * 0.45, x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0], ch = fs * 0.36 + pd;
+          q = [[x0 - pd, p.p[1] - ch], [x0 + w + pd, p.p[1] - ch], [x0 + w + pd, p.p[1] + ch], [x0 - pd, p.p[1] + ch]]; }
+        lw(ow, p, q, true); }
+      else if (p.t === 'fillrect') solid(ow, p, [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.h], [p.x + p.w, p.y + p.h]]);
+      else if (p.t === 'text') text(ow, p);
     };
-    const text = (p, kind, tag) => {
-      const al = p.align === 'center' ? 1 : p.align === 'right' ? 2 : 0, ra = (p.rot || 0) * Math.PI / 180, bx = p.p[0] + Math.sin(ra) * p.s * 0.35, by = p.p[1] - Math.cos(ra) * p.s * 0.35, ft = fontOf(p.role);
-      g(0, kind); L8(p); g(10, f(bx)); g(20, f(by)); g(30, 0); g(40, f(p.s * 0.75)); g(1, ascii(p.txt)); if (kind === 'ATTDEF') g(3, 'Nome'); if (tag) { g(2, tag); g(70, 0); }
-      if (p.rot) g(50, p.rot.toFixed(3)); g(41, ft.dxf === 'Wsc-Quote' ? 0.8 : ft.dxf === 'ROMANS' ? 0.9 : 1); if (ft.dxf === 'Wsc-Quote') g(51, 5); g(7, ft.dxf);
-      if (al) { g(72, al); g(11, f(bx)); g(21, f(by)); g(31, 0); } };
+    const writeEnt = (e, ow) => {
+      if (e.kind === 'prim') prim(e.p, ow);
+      else if (e.kind === 'insert') ins(ow, e.name, e.p, e.sc, e.rot, e.layer);
+      else if (e.kind === 'dim') { ent('DIMENSION', ow, {}, 'QUOTE'); g(100, 'AcDbDimension'); g(2, e.bn);
+        if (e.ang3) { g(10, f(e.d[0])); g(20, f(e.d[1])); g(30, 0); g(11, f(e.d[0])); g(21, f(e.d[1])); g(31, 0); g(70, 5 + 32); g(71, 5); if (e.over) g(1, mt(e.over)); g(3, e.ds);
+          g(100, 'AcDb3PointAngularDimension'); g(13, f(e.p1[0])); g(23, f(e.p1[1])); g(33, 0); g(14, f(e.p2[0])); g(24, f(e.p2[1])); g(34, 0); g(15, f(e.c[0])); g(25, f(e.c[1])); g(35, 0); return; }
+        g(10, f(e.d[0])); g(20, f(e.d[1])); g(30, 0); const tp = e.tp || e.d; g(11, f(tp[0])); g(21, f(tp[1])); g(31, 0);
+        g(70, (e.al ? 1 : 0) + 32 + 128); g(71, 5); if (e.over !== '') g(1, mt(e.over)); g(3, e.ds);
+        g(100, 'AcDbAlignedDimension'); g(13, f(e.a[0])); g(23, f(e.a[1])); g(33, 0); g(14, f(e.b[0])); g(24, f(e.b[1])); g(34, 0);
+        if (!e.al) { g(50, f(e.ang)); g(100, 'AcDbRotatedDimension'); } } };
+    // ---- corpo (le maniglie servono prima dell'intestazione)
+    const tab = (name, n, extra) => { g(0, 'TABLE'); g(2, name); g(5, TB[name]); g(330, 0); g(100, 'AcDbSymbolTable'); g(70, n); if (extra) extra(); };
+    const rec = (type, h, tname, sub, hcode = 5) => { g(0, type); g(hcode, h); g(330, TB[tname]); g(100, 'AcDbSymbolTableRecord'); g(100, sub); };
+    g(0, 'SECTION'); g(2, 'CLASSES');
+    [['ACDBDICTIONARYWDFLT', 'AcDbDictionaryWithDefault'], ['ACDBPLACEHOLDER', 'AcDbPlaceHolder'], ['LAYOUT', 'AcDbLayout']].forEach(([a, b]) => { g(0, 'CLASS'); g(1, a); g(2, b); g(3, 'ObjectDBX Classes'); g(90, 0); g(280, 0); g(281, 0); });
+    g(0, 'ENDSEC');
+    g(0, 'SECTION'); g(2, 'TABLES');
+    const extW = Math.max(ox - 30 * (sheets[0] ? (sheets[0].sheetScale || sheets[0].prims.sheetScale || sheets[0].S) : 1), 1), extH = 297 * (sheets[0] ? (sheets[0].sheetScale || sheets[0].prims.sheetScale || sheets[0].S) : 1);
+    tab('VPORT', 1); rec('VPORT', nh(), 'VPORT', 'AcDbViewportTableRecord'); g(2, '*Active'); g(70, 0); g(10, 0); g(20, 0); g(11, 1); g(21, 1); g(12, f(extW / 2)); g(22, f(extH / 2)); g(13, 0); g(23, 0); g(14, 10); g(24, 10); g(15, 10); g(25, 10);
+    g(16, 0); g(26, 0); g(36, 1); g(17, 0); g(27, 0); g(37, 0); g(40, f(extH * 1.1)); g(41, f(Math.max(1.4, extW / extH))); g(42, 50); g(43, 0); g(44, 0); g(50, 0); g(51, 0); g(71, 0); g(72, 1000); g(73, 1); g(74, 3); g(75, 0); g(76, 0); g(77, 0); g(78, 0); g(0, 'ENDTAB');
+    tab('LTYPE', Object.keys(LTALL).length);
+    for (const [n, [ds, pat]] of Object.entries(LTALL)) { rec('LTYPE', hLT[n], 'LTYPE', 'AcDbLinetypeTableRecord'); g(2, n); g(70, 0); g(3, ds); g(72, 65); g(73, pat.length); g(40, f(pat.reduce((a, x) => a + Math.abs(x), 0))); pat.forEach(x => { g(49, f(x)); g(74, 0); }); }
+    g(0, 'ENDTAB');
+    tab('LAYER', LAY.size);
+    for (const [n, [c, lt]] of LAY) { rec('LAYER', nh(), 'LAYER', 'AcDbLayerTableRecord'); g(2, n); g(70, 0); g(62, c); g(6, lt); if (n === 'Defpoints') g(290, 0); g(370, -3); g(390, hPH); }
+    g(0, 'ENDTAB');
+    tab('STYLE', STYLES.length);
+    STYLES.forEach(([n, fnt, w, ob]) => { rec('STYLE', hST[n], 'STYLE', 'AcDbTextStyleTableRecord'); g(2, n); g(70, 0); g(40, 0); g(41, w); g(50, ob); g(71, 0); g(42, 2.5); g(3, fnt); g(4, ''); });
+    g(0, 'ENDTAB');
+    tab('VIEW', 0); g(0, 'ENDTAB'); tab('UCS', 0); g(0, 'ENDTAB');
+    tab('APPID', 1); rec('APPID', nh(), 'APPID', 'AcDbRegAppTableRecord'); g(2, 'ACAD'); g(70, 0); g(0, 'ENDTAB');
+    // stili di quota "Wsc-Quote n-mm" del riferimento: terminale a blocco "Wsc - Quota", testo 2 mm sopra la linea, valori misurati
+    tab('DIMSTYLE', DS.size, () => g(100, 'AcDbDimStyleTable'));
+    for (const [n, d] of DS) { rec('DIMSTYLE', nh(), 'DIMSTYLE', 'AcDbDimStyleTableRecord', 105); g(2, n); g(70, 0); g(3, ''); g(4, '');
+      if (!d) { g(40, 1); g(41, 2.5); g(42, 0.625); g(43, 3.75); g(44, 1.25); g(140, 2.5); g(147, 0.625); g(77, 1); g(271, 2); g(340, hST.STANDARD); continue; }
+      g(40, f(d.S / 10)); g(41, 1); g(42, 0.1); g(43, 3.75); g(44, 0.2); g(45, 0); g(46, 0.1); g(47, 0); g(48, 0); g(140, 20); g(141, 2.5); g(142, 0); g(143, 0.03937007874); g(144, f(d.lfac)); g(145, 0); g(146, 1); g(147, 10); g(148, 0);
+      g(71, 0); g(72, 0); g(73, 0); g(74, 0); g(75, 0); g(76, 0); g(77, 1); g(78, 8); g(79, 3); g(170, 0); g(171, 3); g(172, 1); g(173, 0); g(174, 0); g(175, 0); g(176, 256); g(177, 256); g(178, 7); g(179, 1);
+      g(271, 0); g(272, 0); g(273, 2); g(274, 3); g(275, 0); g(276, 0); g(277, 2); g(278, 44); g(279, 2); g(280, 0); g(281, 0); g(282, 0); g(283, 0); g(284, 8); g(285, 0); g(286, 0); g(288, 0); g(289, 3);
+      g(340, hST['Wsc-Quote']); g(342, BR.get('Wsc - Quota')); g(371, -2); g(372, -2); }
+    g(0, 'ENDTAB');
+    tab('BLOCK_RECORD', BR.size);
+    for (const [n, h] of BR) { rec('BLOCK_RECORD', h, 'BLOCK_RECORD', 'AcDbBlockTableRecord'); g(2, n); if (n === '*Model_Space') g(340, hLayM); else if (n === '*Paper_Space') g(340, hLayP); }
+    g(0, 'ENDTAB'); g(0, 'ENDSEC');
     // ---- blocchi
     g(0, 'SECTION'); g(2, 'BLOCKS');
-    // terminale di quota del riferimento ("Wsc - Quota"): tratto lungo la quota, tratto lungo la linea di riferimento, tratto a 45°
-    g(0, 'BLOCK'); g(8, '0'); g(2, 'WSC_QUOTA'); g(70, 0); g(10, 0); g(20, 0); g(30, 0); g(3, 'WSC_QUOTA');
-    [[-1, 0, 1, 0], [0, -1, 0, 1], [-0.7071, -0.7071, 0.7071, 0.7071]].forEach(([x1, y1, x2, y2]) => { g(0, 'LINE'); g(8, '0'); g(62, 0); g(10, x1); g(20, y1); g(30, 0); g(11, x2); g(21, y2); g(31, 0); });
-    g(0, 'ENDBLK'); g(8, '0');
-    const writeEnt = e => {
-      if (e.kind === 'prim') prim(e.p);
-      else if (e.kind === 'insert') { g(0, 'INSERT'); L8({}, e.layer); if (e.attr) g(66, 1); g(2, e.name); g(10, f(e.p[0])); g(20, f(e.p[1])); g(30, 0); g(41, e.sc); g(42, e.sc); g(50, e.rot);
-        if (e.attr) { text({...e.attr.t, txt: e.attr.val, layer: e.layer}, 'ATTRIB', e.attr.tag); g(0, 'SEQEND'); L8({}, e.layer); } }
-      else if (e.kind === 'dim') { g(0, 'DIMENSION'); L8({}, 'QUOTE'); g(2, e.bn); g(3, e.ds); g(10, f(e.d[0])); g(20, f(e.d[1])); g(30, 0);
-        const tp = e.tp ? [e.tp[0], e.tp[1]] : e.d; g(11, f(tp[0])); g(21, f(tp[1])); g(31, 0); g(70, (e.al ? 1 : 0) + 128); if (e.over !== '') g(1, ascii(e.over));
-        g(13, f(e.a[0])); g(23, f(e.a[1])); g(33, 0); g(14, f(e.b[0])); g(24, f(e.b[1])); g(34, 0); if (!e.al) g(50, e.ang.toFixed(4)); } };
-    // i blocchi delle viste contengono altri blocchi e quote: vanno scritti dopo quelli che usano
-    const order = [...blockDefs.keys()].sort((x, y) => (x.startsWith('PB_VISTA') ? 1 : 0) - (y.startsWith('PB_VISTA') ? 1 : 0));
-    for (const n of order) { const d = blockDefs.get(n);
-      g(0, 'BLOCK'); g(8, '0'); g(2, n); g(70, d.anon ? 1 : d.attr ? 2 : 0); g(10, 0); g(20, 0); g(30, 0); g(3, n);
-      d.ents.forEach(writeEnt); if (d.attr) text({...d.attr.t, txt: ''}, 'ATTDEF', d.attr.tag);
-      g(0, 'ENDBLK'); g(8, '0'); }
+    const blk = (n, flags, body) => { const h = BR.get(n); g(0, 'BLOCK'); g(5, nh()); g(330, h); g(100, 'AcDbEntity'); g(8, '0'); g(100, 'AcDbBlockBegin'); g(2, n); g(70, flags); g(10, 0); g(20, 0); g(30, 0); g(3, n); g(1, '');
+      if (body) body(h); g(0, 'ENDBLK'); g(5, nh()); g(330, h); g(100, 'AcDbEntity'); g(8, '0'); g(100, 'AcDbBlockEnd'); };
+    blk('*Model_Space', 0); blk('*Paper_Space', 0);
+    // terminale di quota del riferimento: tratto lungo la quota, tratto lungo la linea di riferimento, tratto a 45° (±10 unità, colore DaBlocco)
+    blk('Wsc - Quota', 0, h => [[-10, 0, 10, 0], [0, -10, 0, 10], [-7.0711, -7.0711, 7.0711, 7.0711]].forEach(([x1, y1, x2, y2]) => { g(0, 'LINE'); g(5, nh()); g(330, h); g(100, 'AcDbEntity'); g(8, '0'); g(62, 0); g(100, 'AcDbLine'); g(10, x1); g(20, y1); g(30, 0); g(11, x2); g(21, y2); g(31, 0); }));
+    for (const n of order) { const d = blockDefs.get(n); blk(n, d.anon ? 1 : 0, h => d.ents.forEach(e => writeEnt(e, h))); }
     g(0, 'ENDSEC');
     // ---- entità
     g(0, 'SECTION'); g(2, 'ENTITIES');
-    entOut.forEach(writeEnt);
+    entOut.forEach(e => writeEnt(e, ownerMS));
+    g(0, 'ENDSEC');
+    // ---- oggetti: dizionari e layout richiesti da AutoCAD 2000
+    g(0, 'SECTION'); g(2, 'OBJECTS');
+    g(0, 'DICTIONARY'); g(5, hRoot); g(330, 0); g(100, 'AcDbDictionary'); g(281, 1); g(3, 'ACAD_GROUP'); g(350, hGroup); g(3, 'ACAD_LAYOUT'); g(350, hLayD); g(3, 'ACAD_PLOTSTYLENAME'); g(350, hPSN);
+    g(0, 'DICTIONARY'); g(5, hGroup); g(330, hRoot); g(100, 'AcDbDictionary'); g(281, 1);
+    g(0, 'DICTIONARY'); g(5, hLayD); g(330, hRoot); g(100, 'AcDbDictionary'); g(281, 1); g(3, 'Model'); g(350, hLayM); g(3, 'Layout1'); g(350, hLayP);
+    g(0, 'ACDBDICTIONARYWDFLT'); g(5, hPSN); g(330, hRoot); g(100, 'AcDbDictionary'); g(281, 1); g(3, 'Normal'); g(350, hPH); g(100, 'AcDbDictionaryWithDefault'); g(340, hPH);
+    g(0, 'ACDBPLACEHOLDER'); g(5, hPH); g(330, hPSN);
+    [[hLayM, 'Model', 1, 0, '*Model_Space', 1024], [hLayP, 'Layout1', 1, 1, '*Paper_Space', 0]].forEach(([h, nm, f70, tab71, br, ps70]) => {
+      g(0, 'LAYOUT'); g(5, h); g(330, hLayD); g(100, 'AcDbPlotSettings'); g(1, ''); g(4, 'A3'); g(6, ''); g(40, 7.5); g(41, 20); g(42, 7.5); g(43, 20); g(44, 420); g(45, 297); g(46, 0); g(47, 0); g(48, 0); g(49, 0);
+      g(140, 0); g(141, 0); g(142, 1); g(143, 1); g(70, ps70); g(72, 1); g(73, 0); g(74, 5); g(7, ''); g(75, 16); g(147, 1); g(148, 0); g(149, 0);
+      g(100, 'AcDbLayout'); g(1, nm); g(70, f70); g(71, tab71); g(10, 0); g(20, 0); g(11, 420); g(21, 297); g(12, 0); g(22, 0); g(32, 0); g(14, 0); g(24, 0); g(34, 0); g(15, 0); g(25, 0); g(35, 0);
+      g(146, 0); g(13, 0); g(23, 0); g(33, 0); g(16, 1); g(26, 0); g(36, 0); g(17, 0); g(27, 1); g(37, 0); g(76, 0); g(330, BR.get(br)); });
     g(0, 'ENDSEC'); g(0, 'EOF');
-    return o.join('\r\n') + '\r\n';
+    const body = o.splice(0);
+    g(0, 'SECTION'); g(2, 'HEADER');
+    g(9, '$ACADVER'); g(1, 'AC1015'); g(9, '$DWGCODEPAGE'); g(3, 'ANSI_1252'); g(9, '$INSBASE'); g(10, 0); g(20, 0); g(30, 0);
+    g(9, '$EXTMIN'); g(10, 0); g(20, 0); g(30, 0); g(9, '$EXTMAX'); g(10, f(extW)); g(20, f(extH)); g(30, 0);
+    g(9, '$LTSCALE'); g(40, 1); g(9, '$PSLTSCALE'); g(70, 1); g(9, '$TEXTSTYLE'); g(7, 'STANDARD'); g(9, '$CLAYER'); g(8, '0'); g(9, '$DIMSTYLE'); g(2, 'Standard');
+    g(9, '$LUNITS'); g(70, 2); g(9, '$LUPREC'); g(70, 0); g(9, '$INSUNITS'); g(70, 4); g(9, '$MEASUREMENT'); g(70, 1); g(9, '$HANDSEED'); g(5, (HS + 1).toString(16).toUpperCase());
+    g(0, 'ENDSEC');
+    return o.concat(body).join('\r\n') + '\r\n';
   }
   function ascii(s) { return s.replace(/°/g, '%%d').replace(/[^\x20-\x7e%]/g, ch => ({'à': 'a', 'è': 'e', 'é': 'e', 'ì': 'i', 'ò': 'o', 'ù': 'u', '·': '-', '×': 'x', '₀': '0', 'Ø': '%%c', '–': '-', '−': '-', '’': "'"}[ch] || '?')); }
 
@@ -1154,7 +1265,7 @@
     const Ci = (c, r, layer, w) => P.push({t: 'circle', c, r, layer: layer || 'CONTORNI', w: w || 0.35});
     const Arc = (c, r, a0, a1, layer, w) => P.push({t: 'arc', c, r, a0, a1, layer: layer || 'CONTORNI', w: w || 0.35});
     const rect = (x, y, w, h, layer, wt) => { Ln([x, y], [x + w, y], layer, wt); Ln([x + w, y], [x + w, y + h], layer, wt); Ln([x + w, y + h], [x, y + h], layer, wt); Ln([x, y + h], [x, y], layer, wt); };
-    const dash = (a, b, layer, w, on = 3, off = 1.5) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s0 = 0; s0 < l; s0 += on + off) { const s1 = Math.min(l, s0 + on); Ln([a[0] + (b[0] - a[0]) * s0 / l, a[1] + (b[1] - a[1]) * s0 / l], [a[0] + (b[0] - a[0]) * s1 / l, a[1] + (b[1] - a[1]) * s1 / l], layer, w || 0.15); } };
+    const dash = (a, b, layer, w, on = 3, off = 1.5) => { const ly = layer || 'ASSI'; P.push({t: 'pline', pts: [a, b], layer: ly, w: w || 0.13, ltype: ly === 'ASSI' ? null : 'NASCOSTA'}); }; // un'unica polilinea tratteggiata
     const axis = (a, b) => dash(a, b, 'ASSI', 0.15, 6, 1.5);
     const tick = (p, ang) => { const c = Math.cos(ang), s = Math.sin(ang), q = 1.2; Ln([p[0] - q * (c + s), p[1] - q * (s - c)], [p[0] + q * (c + s), p[1] + q * (s - c)], 'QUOTE', 0.25); };
     const hd = (xa, xb, y, yref, txt) => dimOf(P, {a: [xa, yref], b: [xb, yref], d: [xb, y], ang: 0, txt}, () => { Ln([xa, yref], [xa, y - 1.5 * Math.sign(y - yref)], 'QUOTE', 0.15); Ln([xb, yref], [xb, y - 1.5 * Math.sign(y - yref)], 'QUOTE', 0.15); Ln([xa - 2, y], [xb + 2, y], 'QUOTE', 0.2); tick([xa, y], Math.PI / 4); tick([xb, y], Math.PI / 4); T([(xa + xb) / 2, y + 2], txt, 2.6, 'QUOTE', 'center'); });
@@ -1284,17 +1395,23 @@
     const Ln = (a, b, layer, w) => P.push({t: 'line', a, b, layer: layer || 'CONTORNI', w: w || 0.25});
     const T = (p, txt, size, layer, align) => P.push({t: 'text', p, txt: String(txt), s: (size || 2.5) * 1.4, layer: layer || 'TESTI', align: align || 'left'});
     const rect = (x, y, w, h, layer, wt) => { Ln([x, y], [x + w, y], layer, wt); Ln([x + w, y], [x + w, y + h], layer, wt); Ln([x + w, y + h], [x, y + h], layer, wt); Ln([x, y + h], [x, y], layer, wt); };
-    const dashed = (a, b, layer) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.floor(L / 4)); for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 0.6) / n; Ln([a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0], [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1], layer || 'ASSI', 0.13); } };
+    const dashed = (a, b, layer) => { const ly = layer || 'ASSI'; P.push({t: 'pline', pts: [a, b], layer: ly, w: 0.13, ltype: ly === 'ASSI' ? null : 'NASCOSTA'}); }; // un'unica polilinea tratteggiata
     const tick = p => Ln([p[0] - 1, p[1] - 1], [p[0] + 1, p[1] + 1], 'QUOTE', 0.3);
-    const hd = (xa, xb, y, txt, ya, yb) => dimOf(P, {a: [xa, ya != null ? ya : y], b: [xb, yb != null ? yb : y], d: [xb, y], ang: 0, txt}, () => { if (ya != null) Ln([xa, ya], [xa, y - 1], 'QUOTE', 0.12); if (yb != null) Ln([xb, yb], [xb, y - 1], 'QUOTE', 0.12); Ln([xa - 1.5, y], [xb + 1.5, y], 'QUOTE', 0.18); tick([xa, y]); tick([xb, y]); T([(xa + xb) / 2, y + 1.4], txt, 2.0, 'QUOTE', 'center'); });
-    const vd = (ya, yb, x, txt, left) => dimOf(P, {a: [x, ya], b: [x, yb], d: [x, yb], ang: 90, txt}, () => { Ln([x, ya - 1.5], [x, yb + 1.5], 'QUOTE', 0.18); tick([x, ya]); tick([x, yb]); T([x + (left ? -1.2 : 1.2), (ya + yb) / 2], txt, 2.0, 'QUOTE', left ? 'right' : 'left'); });
+    // quote nello stile WSC: disegnate da dimPrims (PDF) e scritte come DIMENSION (DXF)
+    const hd = (xa, xb, y, txt, ya, yb) => dimOf(P, {a: [xa, ya != null ? ya : y], b: [xb, yb != null ? yb : y], d: [xb, y], ang: 0, txt}, () => {});
+    const vd = (ya, yb, x, txt, xa, xb) => dimOf(P, {a: [xa != null ? xa : x, ya], b: [xb != null ? xb : x, yb], d: [x, yb], ang: 90, txt}, () => {});
+    // linee tratteggiate e tratto-punto: un'unica polilinea con il tipo di linea del layer (assi: TRATTOPUNTO; interruzioni: DIVIDI2)
+    const PL = (pts, layer, w, closed) => P.push({t: 'pline', pts, layer, w: w || 0.15, closed: !!closed});
+    const HT = (paths) => P.push({t: 'hatch', paths, layer: 'RETINO'});
+    // titolo della vista (Arial 3 mm) e scala (romans 2,5 mm) come nel riferimento; y = linea di base del titolo
+    const title = (x, y, txt, S, extra) => { P.push({t: 'text', p: [x, y + 1.44], txt: txt.toUpperCase(), s: 3 / 0.75, layer: 'TITOLI', role: 'titolo', align: 'left'});
+      P.push({t: 'text', p: [x, y - 4.06 + 1.2], txt: `SCALA 1:${S}`, s: 2.5 / 0.75, layer: 'SCALA', role: 'scala', align: 'left'});
+      if (extra) P.push({t: 'text', p: [x, y - 8.36 + 1.2], txt: extra, s: 2.5 / 0.75, layer: 'SCALA', role: 'scala', align: 'left'}); };
     const mm = v => String(Math.round(Math.abs(v) * 1000)); // mm interi, senza separatore delle migliaia
     const pick = x => SCALES.find(s => s >= x) || 5000;
     rect(5, 5, 410, 287, 'CORNICE', 0.5);
     // ---- pianta
-    const dashDot = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 4.5)), at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-      for (let i = 0; i < n; i++) { Ln(at(i / n), at((i + 0.62) / n), 'CONTORNI', 0.15); Ln(at((i + 0.76) / n), at((i + 0.84) / n), 'CONTORNI', 0.15); } };
-    const RP = [12, 152, 396, 135]; rect(...RP, 'CORNICE', 0.18); const VIEWS_L = [];
+    const RP = [12, 157, 396, 135]; Ln([5, 157], [413, 157], 'CORNICE', 0.18); const VIEWS_L = []; // pianta senza riquadro, separata dalle sezioni da una linea
     const PLAN = {f: [0, 0, -1], up: [0, 1, 0]};
     const h0 = hiddenLine(all, all.map(m => contourEdges(edgeNormals(m), norm(PLAN.f))), PLAN, 1600), HP = {...h0, segs: dropShort(h0.segs, 0.3, 0.01)};
     // con riferimento alla marca: contorno della marca evidenziato sopra il resto della struttura
@@ -1312,13 +1429,12 @@
     HP.segs.forEach(sg => Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), ctx ? 'VISTA_3D' : 'CONTORNI', ctx ? 0.18 : 0.3));
     if (HM) HM.segs.forEach(sg => Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', 0.55));
     const isMark = /^marca /.test(d.refLabel || '');
-    T([RP[0] + 3, RP[1] + RP[3] - 5], `PIANTA – posizione dei golfari   1:${SP}`, 2.6); VIEWS_L.push({name: 'PIANTA', S: SP, box: [RP[0], RP[1], RP[2], RP[3] - 16]});
-    P.push({t: 'text', p: [RP[0] + 3, RP[1] + RP[3] - 4.5 - 8.6], txt: 'Quote in mm', s: 3 / 0.73, layer: 'SCALA', role: 'scala', align: 'left'}); // sotto "SCALA 1:n", stesso stile
+    title(9, 285.8, 'Pianta - posizione dei golfari', SP, 'Quote in mm'); VIEWS_L.push({name: 'PIANTA', S: SP, box: [RP[0], RP[1], RP[2], RP[3] - 16]});
     if (isMark) { const q = [RP[0] + 3, RP[1] + RP[3] - 21], tx = `MARCA ${d.refLabel.replace(/^marca /, '')}`; P.push({t: 'tbox', p: q, txt: tx, s: 4.6 * 1.4, layer: 'SEZIONI'}); T(q, tx, 3.5, 'SEZIONI'); P[P.length - 1].bold = true; }
     // impronta delle piastre dei golfari
     lugs.forEach(l => {
       const ph = l.phi || 0, cu2 = Math.cos(ph), sv2 = Math.sin(ph), cn = [[-Lp / 2, -tp / 2], [Lp / 2, -tp / 2], [Lp / 2, tp / 2], [-Lp / 2, tp / 2]].map(([a, b2]) => pm([l.L[0] + a * cu2 - b2 * sv2, l.L[1] + a * sv2 + b2 * cu2, 0]));
-      cn.forEach((q, j) => Ln(q, cn[(j + 1) % 4], 'GOLFARI', 0.5));
+      HT([cn]); PL(cn, 'GOLFARI', 0.35, true); // impronta con retino (stile WSC architettonico)
     });
     // quote allineate (anche inclinate): testo sempre sopra la linea di quota
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
@@ -1347,35 +1463,31 @@
       const angU = Math.atan2(u[1], u[0]) * 180 / Math.PI;
       pts.forEach((q, i) => { if (!i) return; const pr = pts[i - 1], t0 = dot(sub(pr.p, A), u), t1 = dot(sub(q.p, A), u), F0 = add(L2, u, t0), F1 = add(L2, u, t1), a = pr.l, b = q.l;
         const lab = String(Math.round((q.s - pr.s) * 1000));
-        dimOf(P, {a: pr.p, b: q.p, d: F1, ang: angU, txt: lab}, () => {
-          Ln(add(F0, u, i === 1 ? -1.5 : 0), add(F1, u, i === pts.length - 1 ? 1.5 : 0), 'QUOTE', 0.18);
-          [[pr.p, F0, i === 1], [q.p, F1, true]].forEach(([Q, F, ex]) => { if (!ex) return; Ln(add(Q, n, Q === A || Q === B ? 0.8 : 1.0), add(F, n, 1.2), 'QUOTE', 0.12); });
-          tick(F0); tick(F1); txtRot(add(L2, u, (t0 + t1) / 2), lab, u); }); });
-      const far = [add(L2, n, 3), add(add(L2, u, len), n, 3)];
+        dimOf(P, {a: pr.p, b: q.p, d: F1, ang: angU, txt: lab}, () => {}); });
+      // quota totale da spigolo a spigolo, fuori dalla catena
+      const L3 = add(L2, n, 6); dimOf(P, {a: A, b: B, d: add(L3, u, len), ang: angU, txt: String(Math.round(lL * 1000))}, () => {});
+      const far = [add(L3, n, 3), add(add(L3, u, len), n, 3)];
       const side = n[1] >= 0 ? 'up' : 'dn'; far.forEach(q => { ext[side] = side === 'up' ? Math.max(ext[side], q[1]) : Math.min(ext[side], q[1]); });
       sorted.forEach(l => labels.push({l, side, n, u: l.L[0] <= cu0 ? u : [-u[0], -u[1]], h: (hmax + off) / 2, A}));
     });
     { const dub = girders.filter(ls => ls.skip || ls.dubbio); if (dub.length) T([RP[0] + 3, RP[1] + 4], `ATTENZIONE: spigoli della piattabanda non trovati con certezza per ${dub.map(ls => ls.map(l => 'G' + l.n).join('-')).join(', ')}: controllare le quote.`, 2.2, 'BARICENTRO'); }
-    // lunghezza totale sotto la pianta
-    let pa = null, pb = null; local.forEach(m => { for (let i = 0; i < m.pos.length; i += 3) { const u = m.pos[i]; if (!pa || u < pa[0]) pa = [m.pos[i], m.pos[i + 1], m.pos[i + 2]]; if (!pb || u > pb[0]) pb = [m.pos[i], m.pos[i + 1], m.pos[i + 2]]; } });
-    const yBot = Math.min(isFinite(ext.dn) ? ext.dn : Infinity, map(0, HP.vmin)[1] - 4) - 3, qa = pm(pa), qb = pm(pb);
-    Ln([qa[0], qa[1] - 1], [qa[0], yBot - 1.2], 'QUOTE', 0.12); Ln([qb[0], qb[1] - 1], [qb[0], yBot - 1.2], 'QUOTE', 0.12);
-    hd(qa[0], qb[0], yBot, `L = ${mm(U1 - U0)}`, null, null); ext.dn = yBot - 3;
     if (!isFinite(ext.up)) ext.up = map(0, HP.vmax)[1] + 4;
     // etichette G fuori dal disegno e dalle quote, con freccia verso il golfare
-    labels.forEach(({l, n, u, h, A}) => { const c = pm(l.L), sz = 2.5, tx = 'G' + l.n, w = tx.length * sz * 1.4 * 0.5, pd = sz * 0.45;
-      // centro dell'etichetta: a fianco della linea di richiamo del golfare, a metà fra il disegno e la quota continua; testo centrato nel riquadro
-      const base = add(A, n, h), q0 = add(base, u, dot(sub(c, base), u) + 2.4 + w / 2 + pd);
-      P.push({t: 'tbox', p: q0, txt: tx, s: sz * 1.4, layer: 'SEZIONI', bold: false, align: 'center'}); T(q0, tx, sz, 'SEZIONI', 'center');
-      const tail = [q0[0] - Math.sign(u[0] || 1) * (w / 2 + pd), q0[1]], dir = unit(tail, c), nn = [-dir[1], dir[0]];
-      Ln(tail, c, 'SEZIONI', 0.18); P.push({t: 'poly', pts: [c, add(add(c, dir, -1.5), nn, 0.45), add(add(c, dir, -1.5), nn, -0.45)], layer: 'SEZIONI'}); });
+    // etichette come nel riferimento: testo 2 mm in un riquadro, tratto orizzontale di 2,3 mm e richiamo inclinato con freccia piena
+    labels.forEach(({l, n, u, h, A}) => { const c = pm(l.L), tx = 'G' + l.n, bw = Math.max(5.4, tx.length * 1.35 + 2.7), bh = 3.8;
+      const base = add(A, n, h), sx = Math.sign(u[0] || 1), q0 = add(base, u, dot(sub(c, base), u) + 6.4 + bw / 2); // dal lato del centro della trave
+      P.push({t: 'tbox', p: q0, txt: tx, s: 2 / 0.75, layer: 'SEZIONI', bold: false, align: 'center', box: [bw, bh]});
+      P.push({t: 'text', p: q0, txt: tx, s: 2 / 0.75, layer: 'SEZIONI', role: 'quote', align: 'center'});
+      const tail = [q0[0] - sx * bw / 2, q0[1]], elb = [tail[0] - sx * 2.3, tail[1]], dir = unit(elb, c), nn = [-dir[1], dir[0]];
+      Ln(tail, elb, 'SEZIONI', 0.18); Ln(elb, add(c, dir, -1.2), 'SEZIONI', 0.18); P.push({t: 'poly', pts: [c, add(add(c, dir, -1.56), nn, 0.45), add(add(c, dir, -1.56), nn, -0.45)], layer: 'SEZIONI'}); });
     // ---- sezioni trasversali sui golfari
-    const nS = lugs.length, W = 396 / Math.max(1, nS);
+    // riquadri come nel riferimento: da x 8 a 411, 4,25 mm fra l'uno e l'altro, da y 38 a 155, sezione sopra e dettaglio sotto (divisione a y 95)
+    const nS = lugs.length, GAP = 4.25, W = (403 - GAP * (Math.max(1, nS) - 1)) / Math.max(1, nS), YS = 57;
     [...lugs].sort((a, b) => a.n - b.n).forEach((l, i) => {
-      const r = [12 + W * i, 38, W - 2, 112]; rect(...r, 'CORNICE', 0.18);
-      const rs = [r[0], r[1] + 52, r[2], r[3] - 52]; // sezione in alto, dettaglio in pianta in basso
-      Ln([r[0], r[1] + 52], [r[0] + r[2], r[1] + 52], 'CORNICE', 0.12);
-      VIEWS_L.push({name: `SEZIONE_G${l.n}`, box: [rs[0], rs[1], rs[2], rs[3] - 9.5]}, {name: `DETTAGLIO_G${l.n}`, box: [r[0], r[1], r[2], 52 - 9.5]});
+      const r = [8 + (W + GAP) * i, 38, W, 117]; rect(...r, 'CORNICE', 0.18);
+      const rs = [r[0], r[1] + YS, r[2], r[3] - YS]; // sezione in alto, dettaglio in pianta in basso
+      Ln([r[0], r[1] + YS], [r[0] + r[2], r[1] + YS], 'CORNICE', 0.18);
+      VIEWS_L.push({name: `SEZIONE_G${l.n}`, box: [rs[0], rs[1], rs[2], rs[3] - 9.5]}, {name: `DETTAGLIO_G${l.n}`, box: [r[0], r[1], r[2], YS - 9.5]});
       const at = l.L[0] - 0.12, view = {f: [1, 0, 0], up: [0, 0, 1]}, half = l.gw / 2 + 0.2;
       const lat = [[1, 1, l.gv - half], [1, -1, l.gv + half], [2, 1, l.L[2] - 0.3]]; // solo la parte alta della trave
       const latM = all.map(m => clipMesh(m, lat)), cuts = []; latM.forEach(m => cutLines(m, 0, at).forEach(c => cuts.push(c)));
@@ -1391,7 +1503,10 @@
       const mp = (u, v) => [sx + (u - ccu) * k, sy + (v - ccv) * k], sp = p => { const q = hs.prj(p[0], p[1], p[2]); return mp(q[0], q[1]); };
       segs.forEach(sg => Ln(mp(sg[0], sg[1]), mp(sg[2], sg[3]), 'CONTORNI', 0.25));
       cutS.forEach(sg => Ln(mp(sg[0], sg[1]), mp(sg[2], sg[3]), 'TAGLIO', 0.6));
-      T([r[0] + 2, r[1] + r[3] - 5], `SEZIONE G${l.n}   1:${S}`, 2.4); VIEWS_L.find(v => v.name === `SEZIONE_G${l.n}`).S = S;
+      title(r[0] + 2, r[1] + r[3] - 6.18, `Sezione G${l.n}`, S); VIEWS_L.find(v => v.name === `SEZIONE_G${l.n}`).S = S;
+      // interruzione dell'anima tagliata in basso (linea DIVIDI2, come nel riferimento)
+      { const zc = l.L[2] - 0.3, us = []; cuts.forEach(c => c.forEach(q => { if (Math.abs(q[2] - zc) < 2e-3) us.push(sp(q)[0]); }));
+        if (us.length > 1) { const y = sp([l.L[0], l.L[1], zc])[1], x0 = Math.min(...us), x1 = Math.max(...us); PL([[x0 - 1.2, y], [x1 + 1.2, y]], 'SEZLINE', 0.2); } }
       // golfare visto di taglio (spessore t, altezza H) sulla piattabanda
       const wv = Math.abs(Lp * Math.sin(l.phi || 0)) + Math.abs(tp * Math.cos(l.phi || 0)), gb = sp([l.L[0], l.L[1] - wv / 2, l.L[2]]), gt = sp([l.L[0], l.L[1] + wv / 2, l.L[2] + Hp]);
       { const fx = Math.abs(Math.sin(l.phi || 0)) > 0.3 ? Math.abs(Math.sin(l.phi || 0)) : 1, cx = sp([l.L[0], l.L[1], l.L[2]])[0], by = gb[1], kk = k / 1000;
@@ -1401,43 +1516,38 @@
         let a0 = Math.atan2(tr[1] - evm, tr[0]), a1 = Math.atan2(tl[1] - evm, tl[0]); while (a1 < a0) a1 += 2 * Math.PI;
         for (let j = 1; j < 24; j++) { const a = a0 + (a1 - a0) * j / 24; poly.push([Rm * Math.cos(a), evm + Rm * Math.sin(a)]); }
         poly.push(tl, [-Lm / 2, hvm]);
-        poly.forEach((q, j) => Ln(pr(...q), pr(...poly[(j + 1) % poly.length]), 'GOLFARI', 0.45));
-        const hole = []; for (let j = 0; j <= 24; j++) { const a = j / 24 * 2 * Math.PI; hole.push(pr(g.d0 / 2 * Math.cos(a), evm + g.d0 / 2 * Math.sin(a))); }
-        hole.forEach((q, j) => { if (j) Ln(hole[j - 1], q, 'GOLFARI', 0.4); }); }
-      const ca = sp([l.L[0], l.L[1], l.L[2]]); dashed([ca[0], ca[1] + (gt[1] - gb[1]) + 4], [ca[0], ca[1] - 14], 'ASSI');
+        const hole = []; for (let j = 0; j < 32; j++) { const a = j / 32 * 2 * Math.PI; hole.push(pr(g.d0 / 2 * Math.cos(a), evm + g.d0 / 2 * Math.sin(a))); }
+        const outl = poly.map(q => pr(...q)); HT([outl, hole]); PL(outl, 'GOLFARI', 0.45, true); PL(hole, 'GOLFARI', 0.35, true); }
+      const ca = sp([l.L[0], l.L[1], l.L[2]]); PL([[ca[0], ca[1] + (gt[1] - gb[1]) + 4], [ca[0], ca[1] - 14]], 'ASSI', 0.15);
       // quote: dai bordi della piattabanda all'asse del golfare; asse anima; altezza del golfare
       const eL = sp([l.L[0], l.gv - l.gw / 2, l.L[2]]), eR = sp([l.L[0], l.gv + l.gw / 2, l.L[2]]), yq = gt[1] + 6;
       const xs = [eL[0], ca[0], eR[0]].sort((a, b) => a - b);
       hd(xs[0], xs[1], yq, mm(Math.abs(l.L[1] - (xs[0] === eL[0] ? l.gv - l.gw / 2 : l.gv + l.gw / 2))), eL[1] + 1, ca[1] + 1);
       hd(xs[1], xs[2], yq, mm(Math.abs((xs[2] === eR[0] ? l.gv + l.gw / 2 : l.gv - l.gw / 2) - l.L[1])), ca[1] + 1, eR[1] + 1);
-      hd(xs[0], xs[2], yq + 6, `piattabanda ${mm(l.gw)}`, null, null);
-      const wa = sp([l.L[0], l.gv, l.L[2]]), off = l.L[1] - l.gv;
-      vd(gb[1], gt[1], Math.max(gb[0], gt[0]) + 4, `H ${nf(g.ev + g.R, 0)}`);
+      hd(xs[0], xs[2], yq + 5, mm(l.gw), eL[1] + 1, eR[1] + 1);
+      vd(gb[1], gt[1], Math.max(gb[0], gt[0]) + 4, String(Math.round(g.ev + g.R)), Math.max(gb[0], gt[0]), Math.max(gb[0], gt[0]));
       // ---- dettaglio in pianta del golfare, allineato alla sezione (stessa scala in orizzontale)
       { const ph = l.phi || 0, cph = Math.cos(ph), sph = Math.sin(ph);
-        const Sd = pick(Math.max((l.gw + 0.1) / (r[2] - 26), (Lp * Math.abs(cph) + 0.12) / 26) * 1000), kd = 1000 / Sd, dx0 = r[0] + r[2] / 2 - 4, dy0 = r[1] + 24;
+        const Sd = pick(Math.max((l.gw + 0.1) / (r[2] - 26), (Lp * Math.abs(cph) + 0.12) / 26) * 1000), kd = 1000 / Sd, dx0 = r[0] + r[2] / 2 - 4, dy0 = r[1] + 27;
         const sgn = sp([l.L[0], l.L[1] + 1, l.L[2]])[0] > sp([l.L[0], l.L[1], l.L[2]])[0] ? 1 : -1, X = v => dx0 + sgn * (v - l.L[1]) * kd, Yd = du => dy0 + du * kd;
-        T([r[0] + 2, r[1] + 52 - 5], `DETTAGLIO IN PIANTA G${l.n}   1:${Sd}`, 2.4); VIEWS_L.find(v => v.name === `DETTAGLIO_G${l.n}`).S = Sd;
+        title(r[0] + 2, r[1] + YS - 6.18, `Dettaglio in pianta G${l.n}`, Sd); VIEWS_L.find(v => v.name === `DETTAGLIO_G${l.n}`).S = Sd;
         const span = Math.min(Lp * 0.6 + 0.04, 15 / kd), vL = l.gv - l.gw / 2, vR = l.gv + l.gw / 2;
         [vL, vR].forEach(v => Ln([X(v), Yd(-span)], [X(v), Yd(span)], 'CONTORNI', 0.4));
-        [-span, span].forEach(du => dashDot([X(vL), Yd(du)], [X(vR), Yd(du)])); // vista in pianta interrotta
-        dashed([X(l.gv), Yd(-span)], [X(l.gv), Yd(span)], 'ASSI');
+        [-span, span].forEach(du => PL([[X(vL), Yd(du)], [X(vR), Yd(du)]], 'SEZLINE', 0.2)); // vista in pianta interrotta
+        PL([[X(l.gv), Yd(-span)], [X(l.gv), Yd(span)]], 'ASSI', 0.15);
         const cn = [[-Lp / 2, -tp / 2], [Lp / 2, -tp / 2], [Lp / 2, tp / 2], [-Lp / 2, tp / 2]].map(([a, b2]) => [X(l.L[1] + a * sph + b2 * cph), Yd(a * cph - b2 * sph)]);
-        cn.forEach((q, j) => Ln(q, cn[(j + 1) % 4], 'GOLFARI', 0.5));
+        HT([cn]); PL(cn, 'GOLFARI', 0.45, true);
         const vE1 = l.L[1] - Lp / 2 * sph, vE2 = l.L[1] + Lp / 2 * sph, E1 = [X(vE1), Yd(-Lp / 2 * cph)], E2 = [X(vE2), Yd(Lp / 2 * cph)];
-        Ln(E1, E2, 'ASSI', 0.15);
+        PL([E1, E2], 'ASSI', 0.15);
         // quote a catena dal bordo sinistro al bordo destro della piattabanda (in vista): estremità, centro, estremità
         const pts = [[X(vL), vL], [X(vE1), vE1], [X(vE2), vE2], [X(vR), vR]].sort((a, b) => a[0] - b[0]).filter((q, j, arr) => j === 0 || Math.abs(q[0] - arr[j - 1][0]) > 0.3);
-        const yq2 = Yd(-span) - 5;
-        for (let j = 1; j < pts.length; j++) hd(pts[j - 1][0], pts[j][0], yq2, mm(Math.abs(pts[j][1] - pts[j - 1][1])), null, null);
-        [E1, E2].forEach(E => Ln(E, [E[0], yq2 + 1], 'QUOTE', 0.1));
+        const yq2 = Yd(-span) - 5, yRef = q => q[0] === X(vE1) ? E1[1] : q[0] === X(vE2) ? E2[1] : Yd(-span);
+        for (let j = 1; j < pts.length; j++) hd(pts[j - 1][0], pts[j][0], yq2, mm(Math.abs(pts[j][1] - pts[j - 1][1])), yRef(pts[j - 1]), yRef(pts[j]));
+        hd(X(vL) < X(vR) ? X(vL) : X(vR), X(vL) < X(vR) ? X(vR) : X(vL), yq2 - 5, mm(l.gw), null, null); // larghezza della piattabanda
         if (Math.abs(ph) > 0.01) { // angolo tra asse della trave (verticale nel dettaglio) e asse della piastra, quotato con un arco
           const C0 = [X(l.L[1]), Yd(0)], rr = Math.min(14, Lp / 2 * kd + 5), dirP = [E2[0] - C0[0], E2[1] - C0[1]], aP = Math.atan2(dirP[1], dirP[0]), aA = Math.PI / 2;
-          Ln(C0, [C0[0], C0[1] + rr + 2], 'QUOTE', 0.15); Ln(C0, [C0[0] + Math.cos(aP) * (rr + 2), C0[1] + Math.sin(aP) * (rr + 2)], 'QUOTE', 0.15);
-          let b0 = Math.min(aP, aA), b1 = Math.max(aP, aA); P.push({t: 'arc', c: C0, r: rr, a0: b0 * 180 / Math.PI, a1: b1 * 180 / Math.PI, layer: 'QUOTE', w: 0.25});
-          // scritta dell'angolo sotto il titolo, dal lato dell'asse opposto all'arco
-          const sd = Math.cos(aP) >= 0 ? -1 : 1, q = [C0[0] + sd * 1.5, C0[1] + rr - 4];
-          T(q, `${nf(Math.abs(ph) * 180 / Math.PI, 1)}°`, 2.4, 'QUOTE', sd < 0 ? 'right' : 'left'); P[P.length - 1].bold = true; }
+          const b0 = Math.min(aP, aA) * 180 / Math.PI, b1 = Math.max(aP, aA) * 180 / Math.PI; // quota angolare fra asse della trave e asse della piastra
+          dimOf(P, {kind: 'ang', c: C0, r: rr, a0: b0, a1: b1, lines: [b0, b1], txt: `${nf(Math.abs(ph) * 180 / Math.PI, 1)}°`}, () => {}); }
         else T([Math.max(X(vL), X(vR)) + 2, dy0], 'lungo l\'asse', 1.8, 'GOLFARI');
       }
     });
@@ -1643,7 +1753,7 @@
     const rect = (x, y, w, h, layer, wt) => { Ln([x, y], [x + w, y], layer, wt); Ln([x + w, y], [x + w, y + h], layer, wt); Ln([x + w, y + h], [x, y + h], layer, wt); Ln([x, y + h], [x, y], layer, wt); };
     const poly = (pts, fill, layer) => P.push({t: 'poly', pts, fill, layer: layer || 'APPOGGI'});
     const box = (xa, ya, xb, yb, fill, layer, wt) => { const q = [[xa, ya], [xb, ya], [xb, yb], [xa, yb]]; if (fill) poly(q, fill, layer); q.forEach((p, i) => Ln(p, q[(i + 1) % 4], layer || 'APPOGGI', wt || 0.35)); };
-    const dashed = (a, b, layer, w) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.floor(L / 4)); for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 0.6) / n; Ln([a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0], [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1], layer || 'ASSI', w || 0.13); } };
+    const dashed = (a, b, layer, w) => { const ly = layer || 'ASSI'; P.push({t: 'pline', pts: [a, b], layer: ly, w: w || 0.13, ltype: ly === 'ASSI' ? null : 'NASCOSTA'}); }; // un'unica polilinea tratteggiata
     const tick = p => Ln([p[0] - 0.8, p[1] - 0.8], [p[0] + 0.8, p[1] + 0.8], 'QUOTE', 0.3);
     const hd = (xa, xb, y, txt) => dimOf(P, {a: [xa, y], b: [xb, y], d: [xb, y], ang: 0, txt}, () => { Ln([xa - 1.2, y], [xb + 1.2, y], 'QUOTE', 0.18); tick([xa, y]); tick([xb, y]); if (txt) T([(xa + xb) / 2, y + 1.1], txt, xb - xa > 9 ? 2.1 : 1.7, 'QUOTE', 'center'); });
     const chain = (xs, y, ext) => { xs = [...xs].sort((a, b) => a.x - b.x).filter((q, i, a) => i === 0 || q.x - a[i - 1].x > 0.05); for (let i = 1; i < xs.length; i++) hd(xs[i - 1].x, xs[i].x, y, mm(xs[i].u - xs[i - 1].u)); if (ext != null) xs.forEach(q => Ln([q.x, ext], [q.x, y + (ext > y ? 1 : -1)], 'QUOTE', 0.1)); };
@@ -1902,7 +2012,7 @@
     const SEC = (c, r, a0, a1, layer) => P.push({t: 'sector', c, r, a0, a1, layer: layer || 'BARICENTRO'});
     const rect = (x, y, w, h, layer, wt) => { Ln([x, y], [x + w, y], layer, wt); Ln([x + w, y], [x + w, y + h], layer, wt); Ln([x + w, y + h], [x, y + h], layer, wt); Ln([x, y + h], [x, y], layer, wt); };
     const cogSym = (c, r) => { C(c, r); SEC(c, r, 0, 90); SEC(c, r, 180, 270); };
-    const dashed = (a, b, layer) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.floor(L / 4)); for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 0.6) / n; Ln([a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0], [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1], layer || 'ASSI', 0.13); } };
+    const dashed = (a, b, layer) => { const ly = layer || 'ASSI'; P.push({t: 'pline', pts: [a, b], layer: ly, w: 0.13, ltype: ly === 'ASSI' ? null : 'NASCOSTA'}); }; // un'unica polilinea tratteggiata
     const mm = v => nf(Math.abs(v) * 1000, 0);
     const hd = (xa, xb, y, txt) => dimOf(P, {a: [xa, y], b: [xb, y], d: [xb, y], ang: 0, txt}, () => { Ln([xa, y], [xb, y], 'QUOTE', 0.18); Ln([xa, y - 1.3], [xa, y + 1.3], 'QUOTE', 0.18); Ln([xb, y - 1.3], [xb, y + 1.3], 'QUOTE', 0.18); T([(xa + xb) / 2, y + 1], txt, 2.1, 'QUOTE', 'center'); });
     const vd = (ya, yb, x, txt, left) => dimOf(P, {a: [x, ya], b: [x, yb], d: [x, yb], ang: 90, txt}, () => { Ln([x, ya], [x, yb], 'QUOTE', 0.18); Ln([x - 1.3, ya], [x + 1.3, ya], 'QUOTE', 0.18); Ln([x - 1.3, yb], [x + 1.3, yb], 'QUOTE', 0.18); T([x + (left ? -1.5 : 1.5), (ya + yb) / 2], txt, 2.1, 'QUOTE', left ? 'right' : 'left'); });
@@ -2021,7 +2131,7 @@
     const SEC = (c, r, a0, a1, layer) => P.push({t: 'sector', c, r, a0, a1, layer: layer || 'BARICENTRO'});
     const rect = (x, y, w, h, layer, wt) => { Ln([x, y], [x + w, y], layer, wt); Ln([x + w, y], [x + w, y + h], layer, wt); Ln([x + w, y + h], [x, y + h], layer, wt); Ln([x, y + h], [x, y], layer, wt); };
     const cogSym = (c, r) => { C(c, r); SEC(c, r, 0, 90); SEC(c, r, 180, 270); };
-    const dashed = (a, b, layer) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.floor(L / 4)); for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 0.6) / n; Ln([a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0], [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1], layer || 'ASSI', 0.13); } };
+    const dashed = (a, b, layer) => { const ly = layer || 'ASSI'; P.push({t: 'pline', pts: [a, b], layer: ly, w: 0.13, ltype: ly === 'ASSI' ? null : 'NASCOSTA'}); }; // un'unica polilinea tratteggiata
     const mm = v => nf(Math.abs(v) * 1000, 0);
     // raggruppa valori vicini (golfari di due travi quasi alla stessa progressiva): una quota con i due valori
     const clusters = vals => { const sorted = [...vals].sort((a, b) => a - b), out = [];
