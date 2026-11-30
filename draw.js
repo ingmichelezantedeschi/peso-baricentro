@@ -334,14 +334,61 @@
   }
   function wrap(s, n) { const out = []; let cur = ''; s.split(', ').forEach(w => { if ((cur + ', ' + w).length > n && cur) { out.push(cur + ','); cur = w; } else cur = cur ? cur + ', ' + w : w; }); if (cur) out.push(cur); return out; }
 
+  // ------------------------------------------------------------------ STILE DELLE TAVOLE
+  // dal disegno di riferimento WSC 0059_V1_PD0006_B: titoli in Arial con "SCALA 1:n" sotto, quote e note in
+  // carattere stretto e inclinato (Wsc-Quote: romans 0,8, inclinazione 5°), quote con terminale a "+/",
+  // cartiglio in Arial Narrow, etichette blu in riquadro, baricentro in rosso, assi tratto-punto.
+  const STY = {
+    pdf: {FUNI: [0, 60, 220], GOLFARI: [70, 70, 70], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [120, 120, 120], QUOTE: [0, 0, 0], BARICENTRO: [220, 30, 30],
+      ORIGINE: [0, 130, 60], TESTI: [0, 0, 0], TITOLI: [0, 0, 0], SCALA: [110, 110, 110], CORNICE: [0, 0, 0], SEZIONI: [0, 60, 220], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [130, 130, 130]},
+    // layer DXF: nome, colore ACI, tipo di linea del layer, colore della singola entità (facoltativo)
+    dxf: {CONTORNI: ['-Wsc AccProsp', 7, 'CONTINUOUS'], VISTA_3D: ['-Wsc Retini 8', 8, 'CONTINUOUS'], QUOTE: ['-Wsc Quote', 5, 'CONTINUOUS'],
+      TESTI: ['-Wsc TestoB', 7, 'CONTINUOUS'], TITOLI: ['07_TITOLI', 4, 'CONTINUOUS'], SCALA: ['07_TITOLI', 4, 'CONTINUOUS', 2], ASSI: ['-Wsc Assi', 61, 'TRATTOPUNTO'],
+      FUNI: ['-Wsc Funi', 5, 'CONTINUOUS'], GOLFARI: ['-Wsc AccSez', 3, 'CONTINUOUS'], BARICENTRO: ['-Wsc TestoR', 12, 'CONTINUOUS', 10], ORIGINE: ['-Wsc TestoR', 12, 'CONTINUOUS', 3],
+      SEZIONI: ['-Wsc TestoR', 12, 'CONTINUOUS', 160], CORNICE: ['-Wsc Cartiglio', 7, 'CONTINUOUS'], TAGLIO: ['-Wsc AccSez', 3, 'CONTINUOUS'], APPOGGI: ['-Wsc AccSez', 3, 'CONTINUOUS'],
+      CONCI: ['-Wsc Retini 8', 8, 'CONTINUOUS'], CARTIGLIO: ['-Wsc TestoB', 7, 'CONTINUOUS']},
+    // caratteri: nel PDF Helvetica (scala orizzontale e corsivo), nel DXF gli stili di testo del disegno di riferimento
+    font: {quote: {pdf: 'italic', hs: 0.82, dxf: 'Wsc-Quote'}, titolo: {pdf: 'normal', hs: 1, dxf: 'ARIAL'}, scala: {pdf: 'normal', hs: 0.9, dxf: 'ROMANS'},
+      cart: {pdf: 'normal', hs: 0.84, dxf: 'Wsc-Cart00'}, cartB: {pdf: 'bold', hs: 0.84, dxf: 'Wsc-Cart01'}}
+  };
+  const TITLE_RE = /^([A-ZÀ-Ü][^]*?)\s{2,}((?:\d+:\d+)|(?:1:\d+))$/;
+  /** applica lo stile del disegno di riferimento alle primitive di una tavola (non modifica l'originale) */
+  function styleSheet(prims) {
+    if (prims.styled) return prims;
+    const out = []; out.styled = true;
+    for (const p0 of prims) {
+      const p = {...p0};
+      if (p.t === 'text') {
+        const m = !p.rot && TITLE_RE.exec(p.txt);
+        if (m && p.p[1] >= 46 && /^(PIANTA|PROSPETTO|SEZIONE|DETTAGLIO|VISTA|SCHEMA|POSIZION)/i.test(m[1])) { // titolo + "SCALA 1:n" sotto, come nel riferimento
+          const s = Math.max(p.s * 1.15, 3.0);
+          out.push({...p, txt: m[1].trim().toUpperCase().replace(/ – /g, ' - '), s, layer: 'TITOLI', bold: false, role: 'titolo'});
+          out.push({...p, p: [p.p[0], p.p[1] - s * 0.95], txt: 'SCALA ' + m[2], s: s * 0.72, layer: 'SCALA', bold: false, role: 'scala'}); continue;
+        }
+        if (p.p[1] < 46 && !p.rot) p.role = p.bold ? 'cartB' : 'cart'; // cartiglio (tutte le tavole: y 8–46 mm)
+        else if (/^SCALA \d/.test(p.txt)) { p.layer = 'SCALA'; p.role = 'scala'; }
+        else if ((p.bold || p.s >= 2.6) && p.layer === 'TESTI' && /^(PIANTA|PROSPETTO|SEZIONE|DETTAGLIO|VISTA|SCHEMA)/.test(p.txt)) { p.layer = 'TITOLI'; p.role = 'titolo'; p.bold = false; }
+        else p.role = 'quote';
+      }
+      out.push(p);
+      // terminale delle quote come il blocco "Wsc - Quota": tratto a 45° con una piccola croce
+      if (p.t === 'line' && p.layer === 'QUOTE') { const dx = p.b[0] - p.a[0], dy = p.b[1] - p.a[1], L = Math.hypot(dx, dy);
+        if (L > 0.8 && L < 3.5 && Math.abs(Math.abs(dx) - Math.abs(dy)) < 0.05 * L) { const c = [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], h = L * 0.36;
+          out.push({t: 'line', a: [c[0] - h, c[1]], b: [c[0] + h, c[1]], layer: 'QUOTE', w: 0.13}, {t: 'line', a: [c[0], c[1] - h], b: [c[0], c[1] + h], layer: 'QUOTE', w: 0.13}); } }
+    }
+    return out;
+  }
   // ------------------------------------------------------------------ PDF
   const LW = {FUNI: [214, 0, 147], GOLFARI: [180, 120, 0], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [40, 40, 40], QUOTE: [0, 90, 160], BARICENTRO: [200, 30, 30], ORIGINE: [0, 130, 60], TESTI: [20, 20, 20], CORNICE: [0, 0, 0], SEZIONI: [0, 140, 60], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [120, 120, 120]};
   function toPdf(doc, prims, addPage) {
     if (addPage) doc.addPage('a3', 'landscape');
+    prims = styleSheet(prims);
     const Hh = 297, Y = y => Hh - y;
+    const setFont = p => { const f = STY.font[p.role || 'quote'] || STY.font.quote; let st = f.pdf; if (p.bold && f.pdf === 'italic') st = 'bolditalic'; else if (p.bold) st = 'bold';
+      doc.setFont('helvetica', st); doc.setFontSize(p.s / 0.3528); return f.hs; };
     for (const p of prims) {
-      const c = LW[p.layer] || [0, 0, 0];
-      if (p.t === 'line') { doc.setDrawColor(...c); doc.setLineWidth(p.w); doc.line(p.a[0], Y(p.a[1]), p.b[0], Y(p.b[1])); }
+      const c = STY.pdf[p.layer] || [0, 0, 0];
+      if (p.t === 'line') { doc.setDrawColor(...c); doc.setLineWidth(p.w); if (p.lt) doc.setLineDashPattern(p.lt, 0); doc.line(p.a[0], Y(p.a[1]), p.b[0], Y(p.b[1])); if (p.lt) doc.setLineDashPattern([], 0); }
       else if (p.t === 'circle') { doc.setDrawColor(...c); doc.setLineWidth(p.w || 0.25); doc.circle(p.c[0], Y(p.c[1]), p.r, 'S'); }
       else if (p.t === 'sector') {
         doc.setFillColor(...c); const pts = [[p.c[0], Y(p.c[1])]];
@@ -354,15 +401,16 @@
         for (let i = 1; i < q.length; i++) lines.push([q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]]);
         doc.lines(lines, q[0][0], q[0][1], [1, 1], 'F', true);
       } else if (p.t === 'image') { try { doc.addImage(p.data, 'PNG', p.p[0], Y(p.p[1] + p.h), p.w, p.h); } catch (e) {}
-      } else if (p.t === 'tbox') { // sfondo bianco sotto un testo
-        doc.setFont('helvetica', p.bold === false ? 'normal' : 'bold'); doc.setFontSize(p.s / 0.3528); const w = doc.getTextWidth(p.txt), pd = p.s * 0.35;
-        const x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0]; doc.setFillColor(255, 255, 255); doc.setDrawColor(...c); doc.setLineWidth(0.2); doc.rect(x0 - pd, Y(p.p[1]) - p.s * 0.6 - pd * 0.5, w + 2 * pd, p.s * 1.2 + pd, 'FD');
-      } else if (p.t === 'text') { doc.setTextColor(...c); doc.setFont('helvetica', p.bold ? 'bold' : 'normal'); doc.setFontSize(p.s / 0.3528);
-        if (p.rot) { const w = doc.getTextWidth(p.txt), o = p.align === 'center' ? -w / 2 : p.align === 'right' ? -w : 0, a = p.rot * Math.PI / 180;
-          doc.text(p.txt, p.p[0] + o * Math.cos(a), Y(p.p[1] + o * Math.sin(a)), {angle: p.rot, baseline: 'middle'}); }
-        else doc.text(p.txt, p.a ? p.a[0] : p.p[0], Y(p.p[1]), {align: p.align, baseline: 'middle'}); }
+      } else if (p.t === 'tbox') { // riquadro con sfondo bianco sotto un testo (etichette)
+        const hs = setFont({...p, s: p.s / 1.3, role: p.role || 'quote', bold: p.bold === undefined ? true : p.bold}); doc.setFontSize(p.s / 1.3 / 0.3528);
+        const w = doc.getTextWidth(p.txt) * hs, pd = p.s * 0.4;
+        const x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0]; doc.setFillColor(255, 255, 255); doc.setDrawColor(...c); doc.setLineWidth(0.2); doc.rect(x0 - pd, Y(p.p[1]) - p.s * 0.5 - pd * 0.5, w + 2 * pd, p.s + pd, 'FD');
+      } else if (p.t === 'text') { doc.setTextColor(...c); const hs = setFont(p), w = doc.getTextWidth(p.txt) * hs, o = p.align === 'center' ? -w / 2 : p.align === 'right' ? -w : 0, a = (p.rot || 0) * Math.PI / 180;
+        const x = (p.a && !p.rot ? p.a[0] : p.p[0]) + o * Math.cos(a), y = p.p[1] + o * Math.sin(a);
+        doc.text(p.txt, x, Y(y), {angle: p.rot || 0, baseline: 'middle', horizontalScale: hs}); }
     }
   }
+
 
   // ------------------------------------------------------------------ DXF (R12, unità = mm reali per le viste in scala)
   const DXFCOL = {FUNI: 6, GOLFARI: 2, ASSI: 8, CONTORNI: 7, VISTA_3D: 8, QUOTE: 4, BARICENTRO: 1, ORIGINE: 3, TESTI: 7, CORNICE: 7, SEZIONI: 3, TAGLIO: 7, APPOGGI: 8, CONCI: 9};
@@ -371,27 +419,44 @@
     const o = [];
     const g = (c, v) => o.push(String(c), String(v));
     g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$INSUNITS'); g(70, 4); g(0, 'ENDSEC');
-    g(0, 'SECTION'); g(2, 'TABLES'); g(0, 'TABLE'); g(2, 'LAYER'); g(70, Object.keys(DXFCOL).length);
-    for (const [n, c] of Object.entries(DXFCOL)) { g(0, 'LAYER'); g(2, n); g(70, 0); g(62, c); g(6, 'CONTINUOUS'); }
+    g(0, 'SECTION'); g(2, 'TABLES');
+    // tipi di linea e stili di testo del disegno di riferimento
+    const LT = {CONTINUOUS: ['Solid line', []], TRATTOPUNTO: ['Tratto punto __ . __ .', [0.5, -0.25, 0, -0.25]], NASCOSTA: ['Nascosta __ __ __', [0.25, -0.125]], DIVIDI2: ['Dividi (.5x) __..__..', [0.25, -0.125, 0, -0.125, 0, -0.125]]};
+    g(0, 'TABLE'); g(2, 'LTYPE'); g(70, Object.keys(LT).length);
+    for (const [n, [ds, pat]] of Object.entries(LT)) { g(0, 'LTYPE'); g(2, n); g(70, 0); g(3, ds); g(72, 65); g(73, pat.length); g(40, pat.reduce((a, x) => a + Math.abs(x), 0)); pat.forEach(x => g(49, x)); }
+    g(0, 'ENDTAB');
+    const STYLES = [['Wsc-Quote', 'romans.shx', 0.8, 5], ['ROMANS', 'romans.shx', 0.9, 0], ['ARIAL', 'arial.ttf', 1, 0], ['Wsc-Cart00', 'ARIALN.TTF', 1, 0], ['Wsc-Cart01', 'ARIALNB.TTF', 1, 0]];
+    g(0, 'TABLE'); g(2, 'STYLE'); g(70, STYLES.length);
+    STYLES.forEach(([n, fnt, w, ob]) => { g(0, 'STYLE'); g(2, n); g(70, 0); g(40, 0); g(41, w); g(50, ob); g(71, 0); g(42, 2.5); g(3, fnt); g(4, ''); });
+    g(0, 'ENDTAB');
+    const LAY = new Map(); Object.values(STY.dxf).forEach(([n, c, lt]) => { if (!LAY.has(n)) LAY.set(n, [c, lt]); });
+    g(0, 'TABLE'); g(2, 'LAYER'); g(70, LAY.size);
+    for (const [n, [c, lt]] of LAY) { g(0, 'LAYER'); g(2, n); g(70, 0); g(62, c); g(6, lt); }
     g(0, 'ENDTAB'); g(0, 'ENDSEC'); g(0, 'SECTION'); g(2, 'ENTITIES');
+    const fontOf = r => (STY.font[r] || STY.font.quote);
     let ox = 0;
     for (const sh of sheets) {
-    const k = sh.S, prims = sh.prims;
+    const k = sh.S, prims = styleSheet(sh.prims);
+    const L8 = p => { const d = STY.dxf[p.layer] || STY.dxf.CONTORNI; g(8, d[0]); if (d[3]) g(62, d[3]); if (d[2] !== 'CONTINUOUS') g(6, 'CONTINUOUS'); };
     const fx = v => (v * k + ox).toFixed(3), f = v => (v * k).toFixed(3);
     for (const p of prims) {
-      if (p.t === 'line') { g(0, 'LINE'); g(8, p.layer); g(10, fx(p.a[0])); g(20, f(p.a[1])); g(30, 0); g(11, fx(p.b[0])); g(21, f(p.b[1])); g(31, 0); }
-      else if (p.t === 'arc') { g(0, 'ARC'); g(8, p.layer); g(10, fx(p.c[0])); g(20, f(p.c[1])); g(30, 0); g(40, f(p.r)); g(50, (p.a0 % 360).toFixed(4)); g(51, (p.a1 % 360).toFixed(4)); }
-      else if (p.t === 'circle') { g(0, 'CIRCLE'); g(8, p.layer); g(10, fx(p.c[0])); g(20, f(p.c[1])); g(30, 0); g(40, f(p.r)); }
+      if (p.t === 'line') { g(0, 'LINE'); L8(p); g(10, fx(p.a[0])); g(20, f(p.a[1])); g(30, 0); g(11, fx(p.b[0])); g(21, f(p.b[1])); g(31, 0); }
+      else if (p.t === 'arc') { g(0, 'ARC'); L8(p); g(10, fx(p.c[0])); g(20, f(p.c[1])); g(30, 0); g(40, f(p.r)); g(50, (p.a0 % 360).toFixed(4)); g(51, (p.a1 % 360).toFixed(4)); }
+      else if (p.t === 'circle') { g(0, 'CIRCLE'); L8(p); g(10, fx(p.c[0])); g(20, f(p.c[1])); g(30, 0); g(40, f(p.r)); }
       else if (p.t === 'sector') {
         for (let a = p.a0; a < p.a1; a += 15) { const b = Math.min(a + 15, p.a1), q = [p.c, [p.c[0] + p.r * Math.cos(a * Math.PI / 180), p.c[1] + p.r * Math.sin(a * Math.PI / 180)], [p.c[0] + p.r * Math.cos(b * Math.PI / 180), p.c[1] + p.r * Math.sin(b * Math.PI / 180)]];
-          g(0, 'SOLID'); g(8, p.layer); g(10, fx(q[0][0])); g(20, f(q[0][1])); g(30, 0); g(11, fx(q[1][0])); g(21, f(q[1][1])); g(31, 0); g(12, fx(q[2][0])); g(22, f(q[2][1])); g(32, 0); g(13, fx(q[2][0])); g(23, f(q[2][1])); g(33, 0); }
+          g(0, 'SOLID'); L8(p); g(10, fx(q[0][0])); g(20, f(q[0][1])); g(30, 0); g(11, fx(q[1][0])); g(21, f(q[1][1])); g(31, 0); g(12, fx(q[2][0])); g(22, f(q[2][1])); g(32, 0); g(13, fx(q[2][0])); g(23, f(q[2][1])); g(33, 0); }
       } else if (p.t === 'poly' && p.layer !== 'CONCI') { // campitura: contorno chiuso (POLYLINE)
-        g(0, 'POLYLINE'); g(8, p.layer); g(66, 1); g(70, 1); g(10, 0); g(20, 0); g(30, 0);
-        p.pts.forEach(q => { g(0, 'VERTEX'); g(8, p.layer); g(10, fx(q[0])); g(20, f(q[1])); g(30, 0); }); g(0, 'SEQEND'); g(8, p.layer);
+        g(0, 'POLYLINE'); L8(p); g(66, 1); g(70, 1); g(10, 0); g(20, 0); g(30, 0);
+        p.pts.forEach(q => { g(0, 'VERTEX'); L8(p); g(10, fx(q[0])); g(20, f(q[1])); g(30, 0); }); g(0, 'SEQEND'); L8(p); 
+      } else if (p.t === 'tbox') { // riquadro delle etichette
+        const w = p.txt.length * (p.s / 1.3) * 0.55 * 0.82, pd = p.s * 0.3, x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0];
+        const q = [[x0 - pd, p.p[1] - p.s / 2 - pd / 2], [x0 + w + pd, p.p[1] - p.s / 2 - pd / 2], [x0 + w + pd, p.p[1] + p.s / 2 + pd / 2], [x0 - pd, p.p[1] + p.s / 2 + pd / 2]];
+        g(0, 'POLYLINE'); L8(p); g(66, 1); g(70, 1); g(10, 0); g(20, 0); g(30, 0); q.forEach(v => { g(0, 'VERTEX'); L8(p); g(10, fx(v[0])); g(20, f(v[1])); g(30, 0); }); g(0, 'SEQEND'); L8(p);
       } else if (p.t === 'text') {
         const al = p.align === 'center' ? 1 : p.align === 'right' ? 2 : 0;
         const ra = (p.rot || 0) * Math.PI / 180, bx = p.p[0] + Math.sin(ra) * p.s * 0.35, by = p.p[1] - Math.cos(ra) * p.s * 0.35;
-        g(0, 'TEXT'); g(8, p.layer); g(10, fx(bx)); g(20, f(by)); g(30, 0); g(40, f(p.s * 0.75)); g(1, ascii(p.txt)); if (p.rot) g(50, p.rot.toFixed(3));
+        g(0, 'TEXT'); L8(p); g(10, fx(bx)); g(20, f(by)); g(30, 0); g(40, f(p.s * 0.75)); g(1, ascii(p.txt)); if (p.rot) g(50, p.rot.toFixed(3)); { const ft = fontOf(p.role); g(41, ft.dxf === 'Wsc-Quote' ? 0.8 : ft.dxf === 'ROMANS' ? 0.9 : 1); if (ft.dxf === 'Wsc-Quote') g(51, 5); g(7, ft.dxf); }
         if (al) { g(72, al); g(11, fx(bx)); g(21, f(by)); g(31, 0); }
       }
     }
@@ -1103,15 +1168,15 @@
     girders.forEach(ls => { const l0 = ls[0], so = Math.abs(l0.gv - vMid) < 0.3 ? 1 : Math.sign(l0.gv - vMid);
       const ends = flangeEnds(local, l0.L[0], l0.gv, l0.gw / 2, so, d.lm, l0.gi); if (!ends) { ls.skip = true; return; } ls.cm = ends[0]; ls.cp = ends[1]; ls.so = so;
       ls.dubbio = !/^marca /.test(d.refLabel || '') && (ends[1].u - ends[0].u) < 0.6 * (U1 - U0); }); // trave molto più corta del concio: spigoli da controllare
-    const SP = pick(Math.max((HP.umax - HP.umin) / (RP[2] - 24), (HP.vmax - HP.vmin) / (RP[3] - 72)) * 1000), k2 = 1000 / SP;
-    const cu = (HP.umin + HP.umax) / 2, cv = (HP.vmin + HP.vmax) / 2, ox = RP[0] + RP[2] / 2, oy = RP[1] + RP[3] / 2 - 6;
+    const SP = Math.max(150, pick(Math.max((HP.umax - HP.umin) / (RP[2] - 24), (HP.vmax - HP.vmin) / (RP[3] - 48)) * 1000)), k2 = 1000 / SP;
+    const cu = (HP.umin + HP.umax) / 2, cv = (HP.vmin + HP.vmax) / 2, ox = RP[0] + RP[2] / 2, oy = RP[1] + RP[3] / 2 - 4;
     const map = (u, v) => [ox + (u - cu) * k2, oy + (v - cv) * k2], pm = p => { const q = HP.prj(p[0], p[1], p[2]); return map(q[0], q[1]); };
     HP.segs.forEach(sg => Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), ctx ? 'VISTA_3D' : 'CONTORNI', ctx ? 0.18 : 0.3));
     if (HM) HM.segs.forEach(sg => Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', 0.55));
     const isMark = /^marca /.test(d.refLabel || '');
     T([RP[0] + 3, RP[1] + RP[3] - 5], `PIANTA – posizione dei golfari   1:${SP}`, 2.6);
-    if (isMark) { const q = [RP[0] + 3, RP[1] + RP[3] - 13], tx = `MARCA ${d.refLabel.replace(/^marca /, '')}`; P.push({t: 'tbox', p: q, txt: tx, s: 4.6 * 1.4, layer: 'SEZIONI'}); T(q, tx, 4.6, 'SEZIONI'); P[P.length - 1].bold = true; }
-    else T([RP[0] + 3, RP[1] + RP[3] - 11], `Riferimento: ${d.refLabel}`, 2.0);
+    if (isMark) { const q = [RP[0] + 3, RP[1] + RP[3] - 17], tx = `MARCA ${d.refLabel.replace(/^marca /, '')}`; P.push({t: 'tbox', p: q, txt: tx, s: 4.6 * 1.4, layer: 'SEZIONI'}); T(q, tx, 4.6, 'SEZIONI'); P[P.length - 1].bold = true; }
+    else T([RP[0] + 3, RP[1] + RP[3] - 15], `Riferimento: ${d.refLabel}`, 2.0);
     // impronta delle piastre dei golfari
     lugs.forEach(l => {
       const ph = l.phi || 0, cu2 = Math.cos(ph), sv2 = Math.sin(ph), cn = [[-Lp / 2, -tp / 2], [Lp / 2, -tp / 2], [Lp / 2, tp / 2], [-Lp / 2, tp / 2]].map(([a, b2]) => pm([l.L[0] + a * cu2 - b2 * sv2, l.L[1] + a * sv2 + b2 * cu2, 0]));
@@ -1121,7 +1186,7 @@
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
     const unit = (a, b) => { const v = sub(b, a), l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
     const txtRot = (q, txt, dir) => { let ang = Math.atan2(dir[1], dir[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang <= -90) ang += 180;
-      const a = ang * Math.PI / 180, up = [-Math.sin(a), Math.cos(a)]; T(add(q, up, 1.5), txt, 2.0, 'QUOTE', 'center'); P[P.length - 1].rot = ang; };
+      const a = ang * Math.PI / 180, up = [-Math.sin(a), Math.cos(a)]; T(add(q, up, 1.2), txt, 1.8, 'QUOTE', 'center'); P[P.length - 1].rot = ang; };
     const alDim = (A, B, n, off, txt) => { const A2 = add(A, n, off), B2 = add(B, n, off), u = unit(A2, B2);
       Ln(add(A, n, 0.8), add(A2, n, 1.2), 'QUOTE', 0.12); Ln(add(B, n, 0.8), add(B2, n, 1.2), 'QUOTE', 0.12);
       Ln(add(A2, u, -1.5), add(B2, u, 1.5), 'QUOTE', 0.18); tick(A2); tick(B2); txtRot([(A2[0] + B2[0]) / 2, (A2[1] + B2[1]) / 2], txt, u); return [A2, B2]; };
@@ -1138,20 +1203,20 @@
       // R: dallo spigolo del proprio lato al centro del golfare (quota più vicina al disegno)
       let rFar = hmax;
       sorted.forEach(l => { const C = l.L[0] <= cu0 ? A : B, Pp = pm(l.L), w = unit(C, Pp); let nr = [-w[1], w[0]]; if (dot(nr, n) < 0) nr = [w[1], -w[0]];
-        const need = Math.max(...[C, Pp].map(q => (hmax + 4 - dot(sub(q, A), n)) / Math.max(0.2, dot(nr, n))));
-        const [A2, B2] = alDim(C, Pp, nr, Math.max(4, need), `R ${mmLoc(l.L[0] <= cu0 ? [cm.u, cm.v] : [cp.u, cp.v], [l.L[0], l.L[1]])}  G${l.n}`);
+        const need = Math.max(...[C, Pp].map(q => (hmax + 3.2 - dot(sub(q, A), n)) / Math.max(0.2, dot(nr, n))));
+        const [A2, B2] = alDim(C, Pp, nr, Math.max(3.2, need), `R ${mmLoc(l.L[0] <= cu0 ? [cm.u, cm.v] : [cp.u, cp.v], [l.L[0], l.L[1]])}  G${l.n}`);
         rFar = Math.max(rFar, dot(sub(A2, A), n), dot(sub(B2, A), n)); });
       // s: quota continua lungo la congiungente, da spigolo a spigolo passando per i golfari
-      const off = rFar + 6, L2 = add(A, n, off), uL = [cp.u - cm.u, cp.v - cm.v], lL = Math.hypot(uL[0], uL[1]) || 1;
+      const off = rFar + 4.6, L2 = add(A, n, off), uL = [cp.u - cm.u, cp.v - cm.v], lL = Math.hypot(uL[0], uL[1]) || 1;
       const sLoc = q => ((q[0] - cm.u) * uL[0] + (q[1] - cm.v) * uL[1]) / lL;
       const pts = [{p: A, s: 0}, ...sorted.map(l => ({p: pm(l.L), s: sLoc(l.L), l})), {p: B, s: lL}];
       Ln(add(L2, u, -1.5), add(L2, u, len + 1.5), 'QUOTE', 0.18);
       pts.forEach((q, i) => { const t = dot(sub(q.p, A), u), F = add(L2, u, t); Ln(i === 0 || i === pts.length - 1 ? add(q.p, n, 0.8) : add(q.p, n, 1.0), add(F, n, 1.2), 'QUOTE', 0.12); tick(F);
         if (i) { const pr = pts[i - 1], tm = (dot(sub(pr.p, A), u) + t) / 2, a = pr.l, b = q.l;
           const lab = a && b ? `${Math.round((q.s - pr.s) * 1000)}  G${a.n}-G${b.n}` : `s ${Math.round((q.s - pr.s) * 1000)}  G${(a || b).n}`; txtRot(add(L2, u, tm), lab, u); } });
-      const far = [add(L2, n, 4), add(L2, add(n, u, 0), 4), add(add(L2, u, len), n, 4)];
+      const far = [add(L2, n, 3), add(add(L2, u, len), n, 3)];
       const side = n[1] >= 0 ? 'up' : 'dn'; far.forEach(q => { ext[side] = side === 'up' ? Math.max(ext[side], q[1]) : Math.min(ext[side], q[1]); });
-      sorted.forEach(l => labels.push({l, side, left: pm(l.L)[0] < C0[0]}));
+      sorted.forEach(l => labels.push({l, side, n, u: l.L[0] <= cu0 ? u : [-u[0], -u[1]], h: (hmax + off) / 2, A}));
     });
     { const dub = girders.filter(ls => ls.skip || ls.dubbio); if (dub.length) T([RP[0] + 3, RP[1] + 4], `ATTENZIONE: spigoli della piattabanda non trovati con certezza per ${dub.map(ls => ls.map(l => 'G' + l.n).join('-')).join(', ')}: controllare le quote.`, 2.2, 'BARICENTRO'); }
     // lunghezza totale sotto la pianta
@@ -1161,11 +1226,12 @@
     hd(qa[0], qb[0], yBot, `L = ${mm(U1 - U0)}`, null, null); ext.dn = yBot - 3;
     if (!isFinite(ext.up)) ext.up = map(0, HP.vmax)[1] + 4;
     // etichette G fuori dal disegno e dalle quote, con freccia verso il golfare
-    labels.forEach(({l, side, left}) => { const c = pm(l.L), sz = 3.2, tx = 'G' + l.n, w = tx.length * sz * 1.4 * 0.62;
-      const q = [c[0] + (left ? 5 : -5 - w), side === 'up' ? ext.up + 3 : ext.dn - 4];
-      P.push({t: 'tbox', p: q, txt: tx, s: sz * 1.4, layer: 'SEZIONI'}); T(q, tx, sz, 'SEZIONI'); P[P.length - 1].bold = true;
-      const tail = [q[0] + (left ? w * 0.3 : w * 0.7), q[1] + (side === 'up' ? -sz * 0.9 : sz * 0.9)], dir = unit(tail, c), nn = [-dir[1], dir[0]];
-      Ln(tail, c, 'SEZIONI', 0.2); P.push({t: 'poly', pts: [c, add(add(c, dir, -1.8), nn, 0.55), add(add(c, dir, -1.8), nn, -0.55)], layer: 'SEZIONI'}); });
+    labels.forEach(({l, n, u, h, A}) => { const c = pm(l.L), sz = 3.0, tx = 'G' + l.n, w = tx.length * sz * 1.3 * 0.6;
+      // centro dell'etichetta: a fianco della linea di richiamo del golfare, a metà fra il disegno e la quota continua
+      const base = add(A, n, h), q0 = add(base, u, dot(sub(c, base), u) + 2.2 + w / 2), q = [q0[0] - w / 2, q0[1]];
+      P.push({t: 'tbox', p: q, txt: tx, s: sz * 1.3, layer: 'SEZIONI', bold: false}); T(q, tx, sz, 'SEZIONI');
+      const tail = [q0[0] - Math.sign(u[0] || 1) * (w / 2 + 0.6), q0[1]], dir = unit(tail, c), nn = [-dir[1], dir[0]];
+      Ln(tail, c, 'SEZIONI', 0.18); P.push({t: 'poly', pts: [c, add(add(c, dir, -1.5), nn, 0.45), add(add(c, dir, -1.5), nn, -0.45)], layer: 'SEZIONI'}); });
     // ---- sezioni trasversali sui golfari
     const nS = lugs.length, W = 396 / Math.max(1, nS);
     [...lugs].sort((a, b) => a.n - b.n).forEach((l, i) => {
@@ -1173,7 +1239,7 @@
       const rs = [r[0], r[1] + 46, r[2], r[3] - 46]; // sezione in alto, dettaglio in pianta in basso
       Ln([r[0], r[1] + 46], [r[0] + r[2], r[1] + 46], 'CORNICE', 0.12);
       const at = l.L[0] - 0.12, view = {f: [1, 0, 0], up: [0, 0, 1]}, half = l.gw / 2 + 0.2;
-      const lat = [[1, 1, l.gv - half], [1, -1, l.gv + half], [2, 1, l.L[2] - 0.45]]; // solo la parte alta della trave
+      const lat = [[1, 1, l.gv - half], [1, -1, l.gv + half], [2, 1, l.L[2] - 0.3]]; // solo la parte alta della trave
       const latM = all.map(m => clipMesh(m, lat)), cuts = []; latM.forEach(m => cutLines(m, 0, at).forEach(c => cuts.push(c)));
       const pl = [...lat, [0, 1, at + 1e-4], [0, -1, at + 0.5]], beyond = all.map(m => clipMesh(m, pl)).filter(m => m.idx.length);
       const onClip = q => pl.some(([a, , v]) => Math.abs(q[a] - v) < 1e-5);
@@ -1182,8 +1248,8 @@
       const hs = hiddenLine((beyond.length ? beyond : []).concat([cm]), edges, view, 1200), segs = dropShort(hs.segs, 0.03, 0.003);
       const cutS = cuts.map(c => { const a = hs.prj(...c[0]), b = hs.prj(...c[1]); return [a[0], a[1], b[0], b[1]]; });
       let u0 = hs.umin, u1 = hs.umax, v0 = hs.vmin, v1 = Math.max(hs.vmax, hs.prj(l.L[0], l.L[1], l.L[2] + Hp)[1]);
-      const S = pick(Math.max((u1 - u0) / (rs[2] - 30), (v1 - v0) / (rs[3] - 26)) * 1000), k = 1000 / S;
-      const ccu = (u0 + u1) / 2, ccv = (v0 + v1) / 2, sx = rs[0] + rs[2] / 2, sy = rs[1] + rs[3] / 2 - 6;
+      const S = Math.max(20, pick(Math.max((u1 - u0) / (rs[2] - 30), (v1 - v0) / (rs[3] - 24)) * 1000)), k = 1000 / S; // come il dettaglio in pianta
+      const ccu = (u0 + u1) / 2, ccv = (v0 + v1) / 2, sx = rs[0] + rs[2] / 2, sy = rs[1] + rs[3] / 2 - 11;
       const mp = (u, v) => [sx + (u - ccu) * k, sy + (v - ccv) * k], sp = p => { const q = hs.prj(p[0], p[1], p[2]); return mp(q[0], q[1]); };
       segs.forEach(sg => Ln(mp(sg[0], sg[1]), mp(sg[2], sg[3]), 'CONTORNI', 0.25));
       cutS.forEach(sg => Ln(mp(sg[0], sg[1]), mp(sg[2], sg[3]), 'TAGLIO', 0.6));

@@ -67,6 +67,17 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+STILE DELLE TAVOLE (versione 55)
+- Stile preso dal disegno WSC 0059_V1_PD0006_B e applicato a tutte le tavole:
+  titoli in Arial con "SCALA 1:n" sotto; quote e note in carattere stretto inclinato (Wsc-Quote);
+  terminali delle quote a "+/" come il blocco "Wsc - Quota"; cartiglio in Arial Narrow; etichette
+  blu in riquadro; baricentro in rosso; funi blu.
+- DXF: layer, colori, tipi di linea e stili di testo del disegno di riferimento
+  (-Wsc AccProsp, -Wsc AccSez, -Wsc Quote, -Wsc TestoB, -Wsc TestoR, -Wsc Assi, 07_TITOLI…;
+  stili Wsc-Quote, ROMANS, ARIAL, Wsc-Cart00/01).
+- Posizionamento golfari: pianta di nuovo 1:150, sezioni 1:20 come i dettagli, quote più strette,
+  etichette G accanto al golfare (fra disegno e quota continua).
+
 RICERCA DEGLI SPIGOLI (versione 54)
 - Gli spigoli della piattabanda si cercano un pezzo alla volta, seguendo la linea della trave del
   calcolo dei golfari: piatti accostati, mensole, coprigiunti e fessure dei giunti non la fermano.
