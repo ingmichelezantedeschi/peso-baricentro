@@ -67,6 +67,14 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+DXF CON QUOTE E BLOCCHI (versione 56)
+- Nei DXF le quote sono quote vere di AutoCAD (DIMENSION), con stile "Wsc-Quote 1-n" per ogni scala
+  di vista (terminale a blocco WSC_QUOTA, testo sopra la linea). Il valore è misurato da AutoCAD; per
+  le viste in scala diversa da quella della tavola lo stile ha il fattore di scala lineare giusto.
+- Blocchi: PB_GOLFARE_n (golfari in pianta, sezione, prospetto), PB_COG_n (simbolo del baricentro),
+  PB_ETICHETTA_… (riquadro con attributo NOME: G1, F1, COG…), PB_SPIGOLO_n, PB_CARTIGLIO_n.
+- Posizionamento golfari: tolte le quote R; resta la quota continua s.
+
 STILE DELLE TAVOLE (versione 55)
 - Stile preso dal disegno WSC 0059_V1_PD0006_B e applicato a tutte le tavole:
   titoli in Arial con "SCALA 1:n" sotto; quote e note in carattere stretto inclinato (Wsc-Quote);
