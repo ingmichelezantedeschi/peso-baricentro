@@ -290,6 +290,8 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
       <label class="f">Controllato<input type="text" data-prj="controllato"></label>
       <label class="f">Approvato<input type="text" data-prj="approvato"></label>
       <label class="f">Data<input type="text" data-prj="data" placeholder="vuoto = oggi"></label>
+      <label class="f">Motivo emissione<input type="text" data-prj="motivo" placeholder="es. emissione ufficiale"></label>
+      <label class="f">Fase<input type="text" data-prj="fase" placeholder="es. progetto costruttivo"></label>
     </div>
     <div class="note">Questi dati compilano il cartiglio di tutte le tavole (baricentro, sollevamento, golfari, officina, appoggi) e sono condivisi con i colleghi del progetto.</div>
   </div>
@@ -307,7 +309,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
 
 <script src="tcwapi.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="draw.js?v=56"></script>
+<script src="draw.js?v=57"></script>
 <script>
 (async function () {
   const $ = s => document.querySelector(s);
@@ -317,7 +319,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
   const kgt = W => W >= 1000 ? nf(W / 1000, 2) + ' t' : nf(W, 1) + ' kg';
   const setState = (t, busy) => { $('#state').innerHTML = (busy ? '<span class="spin"></span>' : '') + t; };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  const PB_VERSION = '56 (30/11/2026)';
+  const PB_VERSION = '57 (30/11/2026)';
   { const el = document.getElementById('pbVer'); if (el) el.textContent = 'Versione ' + PB_VERSION; }
   let tokenWaiter = null;
   let api, cur = null, runId = 0, timer = null, pickMode = null, hlCog = null, showIcons = true, store, SUP = null, GL = null;
@@ -1612,7 +1614,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
   $('#prjLogo').onchange = () => { const f = $('#prjLogo').files[0]; if (!f) return; const rd = new FileReader();
     rd.onload = () => { const im = new Image(); im.onload = () => { // ridotto a max 600 px di larghezza, su fondo bianco
         const k = Math.min(1, 600 / im.width), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
-        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+        const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0, cv.width, cv.height); // fondo trasparente: il logo sta sul riquadro grigio del cartiglio
         store.sheet.custom = {name: $('#prjCName').value.trim() || f.name.replace(/\.[^.]+$/, ''), data: cv.toDataURL('image/png'), w: cv.width, h: cv.height}; store.sheet.client = 'ALTRO'; prjSave(); };
       im.src = rd.result; }; rd.readAsDataURL(f); $('#prjLogo').value = ''; };
   fillPrj();

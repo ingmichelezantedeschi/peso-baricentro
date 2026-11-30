@@ -67,6 +67,19 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+CARTIGLIO WSC E VISTE COME BLOCCHI (versione 57)
+- Cartiglio WSC in tutte le tavole (dal file CartiglioA3.dxf, 410 x 30 mm sul bordo inferiore):
+  COMMESSA, COMMITTENTE, CLIENTE, REV., DATA, MOTIVO EMISSIONE, FASE, ESEGUITO, VERIFICATO,
+  APPROVATO, ELABORATO, TITOLO ELABORATO, DATA (mese e anno). Loghi allineati a sinistra nel
+  riquadro grigio (WSC ridotto del 20 %). Nuovi campi "Motivo emissione" e "Fase" nei Dati di
+  progetto. Le note che stavano nel vecchio cartiglio sono sopra il cartiglio, a sinistra.
+- Titoli delle viste 3,5 mm, "SCALA 1:n" 3 mm.
+- Posizionamento golfari: pianta 1:100 se entra nel foglio, altrimenti 1:200; "Quote in mm" sotto
+  la scala; quote solo con il numero; sezioni e dettagli 1:20; etichette G centrate nel riquadro.
+- DXF del posizionamento golfari: foglio A3 a 1:100 (cornice e cartiglio x100); ogni vista è un
+  blocco PB_VISTA_… in millimetri reali, inserito con fattore 100/scala (pianta 0,5 a 1:200,
+  sezioni e dettagli 5 a 1:20). Le quote dentro i blocchi misurano i millimetri veri.
+
 DXF CON QUOTE E BLOCCHI (versione 56)
 - Nei DXF le quote sono quote vere di AutoCAD (DIMENSION), con stile "Wsc-Quote 1-n" per ogni scala
   di vista (terminale a blocco WSC_QUOTA, testo sopra la linea). Il valore è misurato da AutoCAD; per
