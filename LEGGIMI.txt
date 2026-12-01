@@ -67,6 +67,12 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+ASSE DELLA PIATTABANDA INFERIORE (versione 60)
+- L'asse della piattabanda inferiore si misura sul piatto vero, un elemento alla volta: i fazzoletti dei controventi
+  saldati a filo della piattabanda non vengono più presi come parte di essa (spostavano il blocco verso l'interno).
+  Si prende il piatto lungo almeno 1,5 m che passa per la fila, allo stesso livello, e se ne misurano i bordi
+  con un taglio trasversale (come per la piattabanda superiore dei golfari).
+
 APPOGGI PROVVISORI A TERRA RIVISTI (versione 59)
 - Blocchi d'appoggio 80 x 80 cm (default; i vecchi 40 x 40 salvati diventano 80 x 80), disegnati in scala.
 - Blocchi in asse alla piattabanda inferiore di ogni trave (con anime inclinate non sta sotto quella superiore).

@@ -1017,11 +1017,36 @@
       return out;
     }
     const cache = new Map();
+    // taglio di un elemento con il piano trasversale alla progressiva u: punti (v, z)
+    function cutU(e, u) {
+      const p = e.m.pos, ix = e.m.idx, out = [], U = new Float64Array(p.length / 3), V = new Float64Array(p.length / 3);
+      for (let i = 0; i < U.length; i++) { const w = toUV(p[3 * i], p[3 * i + 1]); U[i] = w[0]; V[i] = w[1]; }
+      for (let t = 0; t < ix.length; t += 3) for (let j = 0; j < 3; j++) { const a = ix[t + j], b = ix[t + (j + 1) % 3], da = U[a] - u, db = U[b] - u;
+        if ((da <= 0) !== (db <= 0)) { const k = da / (da - db); out.push([V[a] + (V[b] - V[a]) * k, p[3 * a + 2] + (p[3 * b + 2] - p[3 * a + 2]) * k]); } }
+      return out;
+    }
+    /**
+     * La piattabanda vera, un elemento alla volta: nel profilo dell'intradosso la piattabanda e i fazzoletti dei controventi
+     * saldati a filo sembrano un unico tratto piano, più largo e spostato verso l'interno. Si prende il piatto lungo
+     * (almeno 1,5 m lungo l'asse) che passa per u ed è al livello del tratto, e se ne misura il bordo con un taglio trasversale.
+     */
+    function trueFlange(u, run, web) {
+      let best = null;
+      els.forEach(e => { if (e.small || e.u1 - e.u0 < 1.5 || e.u0 > u - 0.02 || e.u1 < u + 0.02 || Math.abs(e.z0 - run.z) > 0.03) return;
+        if (e.v0 > run.v + run.w / 2 + 0.05 || e.v1 < run.v - run.w / 2 - 0.05) return;
+        const pts = cutU(e, u); if (pts.length < 2) return; let zmin = Infinity; pts.forEach(q => { if (q[1] < zmin) zmin = q[1]; });
+        let lo = Infinity, hi = -Infinity; pts.forEach(q => { if (q[1] < zmin + 0.01) { if (q[0] < lo) lo = q[0]; if (q[0] > hi) hi = q[0]; } });
+        const w = hi - lo; if (!(w >= 0.15 && w <= 1.6) || Math.abs(zmin - run.z) > 0.03) return;
+        const c = (lo + hi) / 2, sc = (e.u1 - e.u0) - 2 * Math.abs(c - web); // il piatto più lungo, vicino all'anima
+        if (!best || sc > best.sc) best = {v: c, w, sc}; });
+      return best;
+    }
     /** piattabanda inferiore della trave gi alla progressiva u (la più vicina all'asse dell'anima) */
     function bottomAt(gi, u) {
       const key = gi + ':' + Math.round(u / cell); if (cache.has(key)) return cache.get(key);
       const g = lm.girderAt(gi, u); let best = null;
       flanges(u).forEach(f => { const d = Math.abs(f.v - g.v); if (d < f.w / 2 + 0.3 && (!best || d < Math.abs(best.v - g.v))) best = f; });
+      if (best) { const tf = trueFlange(u, best, g.v); if (tf) best = {...best, v: tf.v, w: tf.w}; }
       const r = best ? {v: best.v, w: best.w, z: best.z, web: g.v, top: g.z, missing: false} : {v: g.v, w: g.w, z: NaN, web: g.v, top: g.z, missing: true};
       cache.set(key, r); return r;
     }
