@@ -67,6 +67,13 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+DXF DEGLI APPOGGI COME IL PDF (versione 63)
+- Retini colorati dei conci nel prospetto (colore AutoCAD più vicino), dentro il blocco del macroconcio.
+- Etichette (A1, A2… e quote altimetriche) con entità coprente (WIPEOUT, cornice spenta) sotto il riquadro;
+  il macroconcio è disegnato per primo, così le etichette lo coprono. Testo della quota allineato al suo riquadro.
+- Note della sezione e della tabella come testo multilinea (MTEXT) con larghezza fissa.
+- Pianta: titolo "PIANTA DISPOSIZIONE BLOCCHI"; i punti georeferenziati si indicano solo con la loro lettera.
+
 DXF DEGLI APPOGGI A BLOCCHI E NOMI DEI PUNTI (versione 62)
 - DXF della tavola degli appoggi come quello del posizionamento golfari: foglio A3 a 1:100 nello spazio modello;
   ogni finestra (prospetto, pianta, sezione A-A, tabella) è un blocco PB_VISTA_… in mm reali, inserito con fattore

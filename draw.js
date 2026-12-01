@@ -470,6 +470,7 @@
     const path = (pts, close) => { pts.forEach((q, i) => i ? doc.lineTo(q[0], Y(q[1])) : doc.moveTo(q[0], Y(q[1]))); if (close) doc.close(); };
     const draw = p => {
       const c = STY.pdf[p.layer] || [0, 0, 0];
+      if (p.t === 'note') { p.lines.forEach((l, i) => draw({t: 'text', p: [p.p[0], p.p[1] - p.s * 0.36 - i * p.lh], txt: l, s: p.s, layer: p.layer, align: 'left'})); return; }
       if (p.t === 'tick') { doc.setDrawColor(...c); doc.setLineWidth(0.18); tickSegs(p.c, p.rot).forEach(([a, b]) => doc.line(a[0], Y(a[1]), b[0], Y(b[1]))); return; }
       if (p.t === 'pline') { if (p.pts.length < 2) return; const lt = ltOf(p), pat = lt && STY.ltPdf[lt]; doc.setDrawColor(...c); doc.setLineWidth(p.w || 0.25);
         if (pat) doc.setLineDashPattern(pat, 0); path(p.pts, p.closed); doc.stroke(); if (pat) doc.setLineDashPattern([], 0); return; }
@@ -535,7 +536,7 @@
     function group(P, f, M) {
       const out = [], used = new Set();
       const trB = (p, base) => { const T = q => [(q[0] - base[0]) * f, (q[1] - base[1]) * f], c = {...p}; // relativo a un punto base (blocchi)
-        if (p.a && p.t === 'line') { c.a = T(p.a); c.b = T(p.b); } if (p.c) { c.c = T(p.c); if (p.r != null) c.r = p.r * f; } if (p.p) c.p = T(p.p); if (p.pts) c.pts = p.pts.map(T); if (p.paths) c.paths = p.paths.map(q => q.map(T)); if (p.s) c.s = p.s * f; if (p.fs) c.fs = p.fs * f; c.f = f;
+        if (p.a && p.t === 'line') { c.a = T(p.a); c.b = T(p.b); } if (p.c) { c.c = T(p.c); if (p.r != null) c.r = p.r * f; } if (p.p) c.p = T(p.p); if (p.pts) c.pts = p.pts.map(T); if (p.paths) c.paths = p.paths.map(q => q.map(T)); if (p.s) c.s = p.s * f; if (p.fs) c.fs = p.fs * f; if (p.t === 'note') { c.mw = p.mw * f; c.lh = p.lh * f; } c.f = f;
         if (p.t === 'fillrect') { const q = T([p.x, p.y]); c.x = q[0]; c.y = q[1]; c.w = p.w * f; c.h = p.h * f; } return c; };
       const trM = p => { const c = trB(p, [0, 0]), T = q => M(q); if (p.a && p.t === 'line') { c.a = T(p.a); c.b = T(p.b); } if (p.c) c.c = T(p.c); if (p.p) c.p = T(p.p); if (p.pts) c.pts = p.pts.map(T); if (p.paths) c.paths = p.paths.map(q => q.map(T));
         if (p.t === 'fillrect') { const q = T([p.x, p.y]); c.x = q[0]; c.y = q[1]; } return c; };
@@ -580,7 +581,7 @@
       // blocchi annidati: primitive con lo stesso p.sub (es. il macroconcio di una vista) in un blocco inserito in (0,0)
       { const subs = new Map(); P.forEach((p, i) => { if (used.has(i) || !p.sub || p.t === 'dim' || p.t === 'image') return; if (!subs.has(p.sub)) subs.set(p.sub, []); subs.get(p.sub).push(i); });
         subs.forEach((idx, sub) => { idx.forEach(i => used.add(i)); let bn = tagged(`PB_${sub}`), j = 1; while (blockDefs.has(bn)) bn = tagged(`PB_${sub}_${++j}`);
-          blockDefs.set(bn, {key: bn, ents: idx.map(i => ({kind: 'prim', p: trM(P[i])}))}); out.push({kind: 'insert', name: bn, p: [0, 0], sc: 1, rot: 0, layer: 'CONTORNI'}); }); }
+          blockDefs.set(bn, {key: bn, ents: idx.map(i => ({kind: 'prim', p: trM(P[i])}))}); out.unshift({kind: 'insert', name: bn, p: [0, 0], sc: 1, rot: 0, layer: 'CONTORNI'}); }); } // sotto: etichette e coprenti sopra
       P.forEach((p, i) => { if (!used.has(i) && p.t !== 'dim' && p.t !== 'image') out.push({kind: 'prim', p: trM(p)}); });
       return out;
     }
@@ -604,7 +605,7 @@
     const o = [], g = (c, v) => o.push(String(c), String(v)), f = v => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(4).replace(/\.?0+$/, '') || '0';
     let HS = 0x20; const nh = () => (HS++).toString(16).toUpperCase();
     const TB = {}; ['VPORT', 'LTYPE', 'LAYER', 'STYLE', 'VIEW', 'UCS', 'APPID', 'DIMSTYLE', 'BLOCK_RECORD'].forEach(n => { TB[n] = nh(); });
-    const hRoot = nh(), hGroup = nh(), hLayD = nh(), hPSN = nh(), hPH = nh(), hLayM = nh(), hLayP = nh();
+    const hRoot = nh(), hGroup = nh(), hLayD = nh(), hPSN = nh(), hPH = nh(), hLayM = nh(), hLayP = nh(), hWV = nh();
     const order = [...blockDefs.keys()].sort((x, y) => (x.startsWith('PB_VISTA') ? 1 : 0) - (y.startsWith('PB_VISTA') ? 1 : 0)); // i blocchi annidati vengono prima delle viste
     const BR = new Map(['*Model_Space', '*Paper_Space', 'Wsc - Quota', ...order].map(n => [n, nh()]));
     const LTALL = {ByBlock: ['', []], ByLayer: ['', []], Continuous: ['Solid line', []], ...Object.fromEntries(Object.entries(STY.lt).map(([n, pat]) => [n, [LT[n][0], pat]]))};
@@ -620,12 +621,16 @@
     const lw = (ow, p, pts, closed, lay) => { ent('LWPOLYLINE', ow, p, lay); g(100, 'AcDbPolyline'); g(90, pts.length); g(70, (closed ? 1 : 0) + 128); g(43, 0); pts.forEach(q => { g(10, f(q[0])); g(20, f(q[1])); }); };
     const hatch = (ow, p, paths) => { ent('HATCH', ow, p); g(100, 'AcDbHatch'); g(10, 0); g(20, 0); g(30, 0); g(210, 0); g(220, 0); g(230, 1); g(2, 'SOLID'); g(70, 1); g(71, 0); g(91, paths.length);
       paths.forEach((q, i) => { g(92, i ? 2 : 3); g(72, 0); g(73, 1); g(93, q.length); q.forEach(v => { g(10, f(v[0])); g(20, f(v[1])); }); g(97, 0); }); g(75, 0); g(76, 1); g(98, 0); };
+    // coprente (WIPEOUT) rettangolare: nasconde ciò che c'è sotto il riquadro di un'etichetta
+    const wipe = (ow, p, q) => { const xs = q.map(v => v[0]), ys = q.map(v => v[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; if (!(w > 0 && h > 0)) return;
+      ent('WIPEOUT', ow, p); g(100, 'AcDbWipeout'); g(90, 0); g(10, f(x0)); g(20, f(y0)); g(30, 0); g(11, f(w)); g(21, 0); g(31, 0); g(12, 0); g(22, f(h)); g(32, 0); g(13, 1); g(23, 1);
+      g(340, 0); g(70, 7); g(280, 1); g(281, 50); g(282, 50); g(283, 0); g(360, 0); g(71, 1); g(91, 2); g(14, -0.5); g(24, 0.5); g(14, 0.5); g(24, -0.5); };
     const solid = (ow, p, q) => { ent('SOLID', ow, p); g(100, 'AcDbTrace'); [10, 11, 12, 13].forEach((c, i) => { g(c, f(q[i][0])); g(c + 10, f(q[i][1])); g(c + 20, 0); }); };
     const ins = (ow, name, at, sc, rot, lay) => { ent('INSERT', ow, {}, lay); g(100, 'AcDbBlockReference'); g(2, name); g(10, f(at[0])); g(20, f(at[1])); g(30, 0); g(41, f(sc)); g(42, f(sc)); g(43, f(sc)); g(50, f(rot || 0)); };
     const text = (ow, p) => {
       const al = p.align === 'center' ? 1 : p.align === 'right' ? 2 : 0, ra = (p.rot || 0) * Math.PI / 180, ft = fontOf(p.role);
       if (p.lab || p.dimTxt) { // MTEXT centrato sul punto (etichette e testi delle quote)
-        ent('MTEXT', ow, p); g(100, 'AcDbMText'); g(10, f(p.p[0])); g(20, f(p.p[1])); g(30, 0); g(40, f(p.s * 0.75)); g(41, 0); g(71, 5); g(72, 1); g(1, mt(p.txt)); g(7, ft.dxf); g(11, f(Math.cos(ra))); g(21, f(Math.sin(ra))); g(31, 0); return; }
+        ent('MTEXT', ow, p); g(100, 'AcDbMText'); g(10, f(p.p[0])); g(20, f(p.p[1])); g(30, 0); g(40, f(p.s * 0.75)); g(41, 0); g(71, p.lab && p.align === 'left' ? 4 : p.lab && p.align === 'right' ? 6 : 5); g(72, 1); g(1, mt(p.txt)); g(7, ft.dxf); g(11, f(Math.cos(ra))); g(21, f(Math.sin(ra))); g(31, 0); return; }
       const bx = p.p[0] + Math.sin(ra) * p.s * 0.35, by = p.p[1] - Math.cos(ra) * p.s * 0.35;
       ent('TEXT', ow, p); g(100, 'AcDbText'); g(10, f(bx)); g(20, f(by)); g(30, 0); g(40, f(p.s * 0.75)); g(1, ascii(p.txt)); if (p.rot) g(50, f(p.rot));
       g(41, ft.dxf === 'Wsc-Quote' ? 0.8 : ft.dxf === 'ROMANS' ? 0.9 : 1); if (ft.dxf === 'Wsc-Quote') g(51, 5); g(7, ft.dxf); if (al) { g(72, al); g(11, f(bx)); g(21, f(by)); g(31, 0); } g(100, 'AcDbText'); };
@@ -637,16 +642,18 @@
       else if (p.t === 'pline') { if (p.pts.length > 1) lw(ow, p, p.pts, p.closed); }
       else if (p.t === 'hatch') hatch(ow, p, p.paths);
       else if (p.t === 'tick') ins(ow, 'Wsc - Quota', p.c, (p.f || 1) / 10, p.rot, p.layer);
-      else if (p.t === 'poly' && p.layer !== 'CONCI') { const fl = p.fill; if (fl && fl[0] > 245 && fl[1] > 245 && fl[2] > 245) return; // fondo bianco delle etichette: nel DXF no
-        const q = fl && Math.abs(fl[0] - fl[1]) < 8 && Math.abs(fl[1] - fl[2]) < 8 ? {...p, color: fl[0] < 60 ? 7 : fl[0] < 150 ? 252 : 253} : p;
+      else if (p.t === 'poly') { const fl = p.fill; if (fl && fl[0] > 245 && fl[1] > 245 && fl[2] > 245) return; // fondo bianco delle etichette: nel DXF no
+        const q = fl && Math.abs(fl[0] - fl[1]) < 8 && Math.abs(fl[1] - fl[2]) < 8 ? {...p, color: fl[0] < 60 ? 7 : fl[0] < 150 ? 252 : 253} : fl && p.layer === 'CONCI' ? {...p, color: aciOf(fl)} : p;
         if (p.pts.length === 3) solid(ow, q, [p.pts[0], p.pts[1], p.pts[2], p.pts[2]]); else if (p.pts.length > 3) hatch(ow, q, p.pts.length ? [p.pts] : []); }
       else if (p.t === 'tbox') { let q;
         if (p.box) { const [w, h] = p.box, x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0]; q = [[x0, p.p[1] - h / 2], [x0 + w, p.p[1] - h / 2], [x0 + w, p.p[1] + h / 2], [x0, p.p[1] + h / 2]]; }
         else { const fs = p.fs || p.s / 1.3, w = p.txt.length * fs * 0.55 * 0.82, pd = fs * 0.72 * 0.45, x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0], ch = fs * 0.36 + pd;
           q = [[x0 - pd, p.p[1] - ch], [x0 + w + pd, p.p[1] - ch], [x0 + w + pd, p.p[1] + ch], [x0 - pd, p.p[1] + ch]]; }
-        lw(ow, p, q, true); }
+        wipe(ow, p, q); lw(ow, p, q, true); }
       else if (p.t === 'fillrect') solid(ow, p, [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.h], [p.x + p.w, p.y + p.h]]);
       else if (p.t === 'text') text(ow, p);
+      else if (p.t === 'note') { const h = p.s * 0.75; ent('MTEXT', ow, p); g(100, 'AcDbMText'); g(10, f(p.p[0])); g(20, f(p.p[1])); g(30, 0); g(40, f(h)); g(41, f(p.mw)); g(71, 1); g(72, 1);
+        g(1, ascii(p.txt)); g(7, fontOf(p.role).dxf); g(73, 2); g(44, f(Math.max(0.25, Math.min(4, p.lh / (1.6667 * h))))); }
     };
     const writeEnt = (e, ow) => {
       if (e.kind === 'prim') prim(e.p, ow);
@@ -663,6 +670,8 @@
     const rec = (type, h, tname, sub, hcode = 5) => { g(0, type); g(hcode, h); g(330, TB[tname]); g(100, 'AcDbSymbolTableRecord'); g(100, sub); };
     g(0, 'SECTION'); g(2, 'CLASSES');
     [['ACDBDICTIONARYWDFLT', 'AcDbDictionaryWithDefault'], ['ACDBPLACEHOLDER', 'AcDbPlaceHolder'], ['LAYOUT', 'AcDbLayout']].forEach(([a, b]) => { g(0, 'CLASS'); g(1, a); g(2, b); g(3, 'ObjectDBX Classes'); g(90, 0); g(280, 0); g(281, 0); });
+    g(0, 'CLASS'); g(1, 'WIPEOUTVARIABLES'); g(2, 'AcDbWipeoutVariables'); g(3, 'WipeOut'); g(90, 0); g(280, 0); g(281, 0);
+    g(0, 'CLASS'); g(1, 'WIPEOUT'); g(2, 'AcDbWipeout'); g(3, 'WipeOut'); g(90, 127); g(280, 0); g(281, 1);
     g(0, 'ENDSEC');
     g(0, 'SECTION'); g(2, 'TABLES');
     const extW = Math.max(ox - 30 * (sheets[0] ? (sheets[0].sheetScale || sheets[0].prims.sheetScale || sheets[0].S) : 1), 1), extH = 297 * (sheets[0] ? (sheets[0].sheetScale || sheets[0].prims.sheetScale || sheets[0].S) : 1);
@@ -706,11 +715,12 @@
     g(0, 'ENDSEC');
     // ---- oggetti: dizionari e layout richiesti da AutoCAD 2000
     g(0, 'SECTION'); g(2, 'OBJECTS');
-    g(0, 'DICTIONARY'); g(5, hRoot); g(330, 0); g(100, 'AcDbDictionary'); g(281, 1); g(3, 'ACAD_GROUP'); g(350, hGroup); g(3, 'ACAD_LAYOUT'); g(350, hLayD); g(3, 'ACAD_PLOTSTYLENAME'); g(350, hPSN);
+    g(0, 'DICTIONARY'); g(5, hRoot); g(330, 0); g(100, 'AcDbDictionary'); g(281, 1); g(3, 'ACAD_GROUP'); g(350, hGroup); g(3, 'ACAD_LAYOUT'); g(350, hLayD); g(3, 'ACAD_PLOTSTYLENAME'); g(350, hPSN); g(3, 'ACAD_WIPEOUT_VARS'); g(350, hWV);
     g(0, 'DICTIONARY'); g(5, hGroup); g(330, hRoot); g(100, 'AcDbDictionary'); g(281, 1);
     g(0, 'DICTIONARY'); g(5, hLayD); g(330, hRoot); g(100, 'AcDbDictionary'); g(281, 1); g(3, 'Model'); g(350, hLayM); g(3, 'Layout1'); g(350, hLayP);
     g(0, 'ACDBDICTIONARYWDFLT'); g(5, hPSN); g(330, hRoot); g(100, 'AcDbDictionary'); g(281, 1); g(3, 'Normal'); g(350, hPH); g(100, 'AcDbDictionaryWithDefault'); g(340, hPH);
     g(0, 'ACDBPLACEHOLDER'); g(5, hPH); g(330, hPSN);
+    g(0, 'WIPEOUTVARIABLES'); g(5, hWV); g(330, hRoot); g(100, 'AcDbWipeoutVariables'); g(70, 0); // cornici dei coprenti spente
     [[hLayM, 'Model', 1, 0, '*Model_Space', 1024], [hLayP, 'Layout1', 1, 1, '*Paper_Space', 0]].forEach(([h, nm, f70, tab71, br, ps70]) => {
       g(0, 'LAYOUT'); g(5, h); g(330, hLayD); g(100, 'AcDbPlotSettings'); g(1, ''); g(4, 'A3'); g(6, ''); g(40, 7.5); g(41, 20); g(42, 7.5); g(43, 20); g(44, 420); g(45, 297); g(46, 0); g(47, 0); g(48, 0); g(49, 0);
       g(140, 0); g(141, 0); g(142, 1); g(143, 1); g(70, ps70); g(72, 1); g(73, 0); g(74, 5); g(7, ''); g(75, 16); g(147, 1); g(148, 0); g(149, 0);
@@ -726,6 +736,10 @@
     g(0, 'ENDSEC');
     return o.concat(body).join('\r\n') + '\r\n';
   }
+  // tavolozza AutoCAD (ACI 10-249: 24 tinte ogni 15°, valori pieni e pastello) per i riempimenti colorati
+  const ACI = (() => { const out = []; const hsv = (h, s, v) => { const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c; const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]; return [(r + m) * 255, (g + m) * 255, (b + m) * 255]; };
+    const V = [1, 0.65, 0.5, 0.3, 0.15]; for (let n = 10; n <= 249; n++) { const h = Math.floor((n - 10) / 10) * 15, k = n % 10, v = V[k >> 1]; out.push([n, hsv(h, k % 2 ? 0.5 : 1, v)]); } return out; })();
+  const aciOf = rgb => ACI.reduce((b, [n, c]) => { const d = (c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2; return d < b[1] ? [n, d] : b; }, [7, Infinity])[0];
   // testi DXF in ASCII: simboli AutoCAD (%%d, %%p, %%c) e lettere accentate come \U+XXXX (lette da AutoCAD in TEXT e MTEXT)
   function ascii(s) { return s.replace(/°/g, '%%d').replace(/±/g, '%%p').replace(/[^\x20-\x7e%]/g, ch => ({'·': '-', '₀': '0', 'Ø': '%%c', '–': '-', '−': '-', '’': "'"}[ch]
     || (ch.charCodeAt(0) < 0x10000 ? '\\U+' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0') : '?'))); }
@@ -1862,6 +1876,8 @@
     const ptitle = (r, txt, S) => { T([r[0] + 2, r[1] + r[3] - 4], txt + (S ? '   1:' + S : ''), 2.8); };
     const xo = 12 + 30 + (WL - 40 - (U1 - U0) * k) / 2, X = u => xo + (u - U0) * k;
     const xL = X(U0), xR = X(U1), VIEWS = [];
+    // nota su più righe: nel PDF righe separate, nel DXF un unico testo multilinea (MTEXT) largo wmax; y = centro della prima riga
+    const note = (x, y, txt, size, wmax) => { const lines = wrap(txt, size, wmax), s = size * 1.3; P.push({t: 'note', p: [x, y + s * 0.36], txt, lines, s, mw: wmax, lh: 4.2, layer: 'TESTI'}); return y - 4.2 * lines.length; };
     const wrap = (txt, size, wmax) => { const out = []; let cur = ''; txt.split(' ').forEach(w => { const t = (cur + ' ' + w).trim(); if (t.length * size * 1.3 * 0.37 > wmax && cur) { out.push(cur); cur = w; } else cur = t; }); return out.concat(cur ? [cur] : []); };
 
     // ---- PROSPETTO della trave esterna (vista dal lato della trave, progressive crescenti verso destra)
@@ -1897,7 +1913,7 @@
     const xs = X(d.sec.u); [[yTopCh + 3, 'A'], [yBotCh - 4, 'A']].forEach(([y, t]) => { Ln([xs, y - 1.5], [xs, y + 1.5], 'SEZIONI', 0.6); T([xs - 1.2, y], t, 2.4, 'SEZIONI', 'right'); P[P.length - 1].bold = true; });
 
     // ---- PIANTA dall'alto: macroconcio grigio leggero, blocchi, punti P1 e P2 e assi del sistema locale
-    { const R = RP2; ptitle(R, 'PIANTA dall\'alto, appoggi sotto la piattabanda inferiore', SP);
+    { const R = RP2; ptitle(R, 'PIANTA DISPOSIZIONE BLOCCHI', SP);
       const yG = R[1] + R[3] - 20 - spare / 2, Yp = v => yG - (V1 - v) * k, view = {f: [0, 0, -1], up: [0, 1, 0]};
       const h0 = hiddenLine(local, local.map(m => contourEdges(edgeNormals(m), norm(view.f))), view, 2200);
       dropShort(h0.segs, 0.25, 0.01).forEach(sg => { Ln([X(sg[0]), Yp(sg[1])], [X(sg[2]), Yp(sg[3])], 'RETINI8', 0.1); P[P.length - 1].sub = 'MACROCONCIO_PIANTA'; });
@@ -1918,14 +1934,14 @@
         const n1 = L.n1 || 'P1', n2 = L.n2 || 'P2';
         // P1: riquadro a sinistra dei cerchi delle travi; P2: sotto la pianta, vicino al punto
         const yBelow = Yp(V0) - 4;
-        const lab = (c, side, head, lines) => { const w = 23, h = 11.5;
+        const lab = (c, side, head, lines) => { const w = Math.max(7, head.length * 2.6 + 3), h = 6.5;
           const x0 = side < 0 ? Math.max(R[0] + 1.5, Math.min(c[0] - 8 - w, xL - 19 - 2.8 - 1.5 - w)) : Math.min(R[0] + R[2] - 1.5 - w, Math.max(R[0] + 1.5, c[0] - w + 6)), y0 = side < 0 ? c[1] + 3 : yBelow - h;
           P.push({t: 'poly', pts: [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]], fill: [255, 255, 255], layer: 'BARICENTRO'}); rect(x0, y0, w, h, 'BARICENTRO', 0.18);
           if (side < 0) { const xe = Math.max(x0 + w, Math.min(c[0] - 3, xL - 12)); if (xe > x0 + w) Ln([x0 + w, y0 + 3], [xe, y0 + 3], 'BARICENTRO', 0.15); Ln([xe, y0 + 3], [c[0] - 0.6, c[1] + 0.6], 'BARICENTRO', 0.15); } // sopra i cerchi delle travi
           else Ln([Math.min(x0 + w - 2, Math.max(x0 + 2, c[0])), y0 + h], [c[0], c[1] - 0.9], 'BARICENTRO', 0.15);
-          T([x0 + 1.2, y0 + h - 2.6], head, 2.0, 'BARICENTRO'); P[P.length - 1].bold = true; lines.forEach((t, i) => T([x0 + 1.2, y0 + h - 6.1 - i * 3.0], t, 1.9, 'TESTI')); };
+          T([x0 + w / 2, y0 + h / 2], head, 3.2, 'BARICENTRO', 'center'); P[P.length - 1].bold = true; };
         const s1 = ex[0] >= 0 ? -1 : 1;
-        lab(a, s1, `${n1}  TESTA ${L.name}`, ['origine del sistema', 'locale x, y']); lab(b, -s1, `${n2}  CODA ${L.name}`, ['direzione dell\'asse x']); }
+        lab(a, s1, n1); lab(b, -s1, n2); }
     }
 
     // ---- SEZIONE A-A sulla fila di appoggi scelta, con le note di montaggio sotto
@@ -1958,7 +1974,7 @@
       let y = RSd[1] - 6; T([R[0] + 2, y], 'NOTE', NOTE_S); P[P.length - 1].bold = true; y -= 5;
       ['1. I blocchi d\'appoggio sono posti in asse alla piattabanda inferiore di ogni trave.',
        '2. Prima dello sgancio dalla gru dei conci delle travi laterali, si prevede il montaggio dei traversi tra la trave centrale e la trave laterale, in modo da impedire il ribaltamento della trave laterale.']
-        .forEach(t => { wrap(t, NOTE_S, R[2] - 6).forEach(l => { T([R[0] + 2, y], l, NOTE_S); y -= 4.2; }); y -= 1.4; }); }
+        .forEach(t => { y = note(R[0] + 2, y, t, NOTE_S, R[2] - 6) - 1.4; }); }
 
     // ---- tabella degli appoggi: su due colonne, coordinate nel sistema locale
     { const top = RT[1] + RT[3], cols = [['App.', 14, 'l'], ['Concio', 32, 'l'], ['Trave', 18, 'l'], ['Quota rel. m (z)', 42, 'r'], ['x loc. m', 40, 'r'], ['y loc. m', 40, 'r']];
@@ -1976,7 +1992,7 @@
       let y = RT[1] + 10;
       [`– x, y nel sistema locale (origine ${n1}, asse x da ${n1} a ${n2}, y ortogonale${yTo}), ${n1} e ${n2} punti georeferenziati, centri delle estremità della piattabanda superiore di ${nm}; quote all'intradosso della piattabanda inferiore.`,
        '– Il piano di riferimento di montaggio del concio è impostato alla quota 0,00 relativa al punto più basso del macroconcio. Se prevista la traslazione del macroconcio con carrellone, tutte le quote relative (z) devono essere aumentate del margine necessario per poter inserire il carrellone.']
-        .forEach(t => { wrap(t, NOTE_S, 388).forEach(l => { T([RT[0] + 2, y], l, NOTE_S); y -= 4.2; }); }); }
+        .forEach(t => { y = note(RT[0] + 2, y, t, NOTE_S, 388); }); }
 
     // ---- cartiglio
     cartWSC(P, `Appoggi provvisori a terra - ${d.name}`);
