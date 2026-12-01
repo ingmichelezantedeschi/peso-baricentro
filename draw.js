@@ -577,6 +577,10 @@
         for (let gN = 1; gN <= ng; gN++) { const mem = gi.filter(i => grpOf.get(i) === gN); if (mem.length < 2) continue; const bx = mem.map(i => box.get(i));
           const c = [(Math.min(...bx.map(b => b[0])) + Math.max(...bx.map(b => b[2]))) / 2, (Math.min(...bx.map(b => b[1])) + Math.max(...bx.map(b => b[3]))) / 2];
           mem.forEach(i => used.add(i)); out.push({kind: 'insert', name: defineBlock('PB_GOLFARE', mem.map(i => ({kind: 'prim', p: trB(P[i], c)}))), p: M(c), sc: 1, rot: 0, layer: 'GOLFARI'}); } }
+      // blocchi annidati: primitive con lo stesso p.sub (es. il macroconcio di una vista) in un blocco inserito in (0,0)
+      { const subs = new Map(); P.forEach((p, i) => { if (used.has(i) || !p.sub || p.t === 'dim' || p.t === 'image') return; if (!subs.has(p.sub)) subs.set(p.sub, []); subs.get(p.sub).push(i); });
+        subs.forEach((idx, sub) => { idx.forEach(i => used.add(i)); let bn = tagged(`PB_${sub}`), j = 1; while (blockDefs.has(bn)) bn = tagged(`PB_${sub}_${++j}`);
+          blockDefs.set(bn, {key: bn, ents: idx.map(i => ({kind: 'prim', p: trM(P[i])}))}); out.push({kind: 'insert', name: bn, p: [0, 0], sc: 1, rot: 0, layer: 'CONTORNI'}); }); }
       P.forEach((p, i) => { if (!used.has(i) && p.t !== 'dim' && p.t !== 'image') out.push({kind: 'prim', p: trM(p)}); });
       return out;
     }
@@ -601,7 +605,7 @@
     let HS = 0x20; const nh = () => (HS++).toString(16).toUpperCase();
     const TB = {}; ['VPORT', 'LTYPE', 'LAYER', 'STYLE', 'VIEW', 'UCS', 'APPID', 'DIMSTYLE', 'BLOCK_RECORD'].forEach(n => { TB[n] = nh(); });
     const hRoot = nh(), hGroup = nh(), hLayD = nh(), hPSN = nh(), hPH = nh(), hLayM = nh(), hLayP = nh();
-    const order = [...blockDefs.keys()].sort((x, y) => (x.startsWith('PB_VISTA') ? 1 : 0) - (y.startsWith('PB_VISTA') ? 1 : 0));
+    const order = [...blockDefs.keys()].sort((x, y) => (x.startsWith('PB_VISTA') ? 1 : 0) - (y.startsWith('PB_VISTA') ? 1 : 0)); // i blocchi annidati vengono prima delle viste
     const BR = new Map(['*Model_Space', '*Paper_Space', 'Wsc - Quota', ...order].map(n => [n, nh()]));
     const LTALL = {ByBlock: ['', []], ByLayer: ['', []], Continuous: ['Solid line', []], ...Object.fromEntries(Object.entries(STY.lt).map(([n, pat]) => [n, [LT[n][0], pat]]))};
     const hLT = Object.fromEntries(Object.keys(LTALL).map(n => [n, nh()]));
@@ -633,7 +637,9 @@
       else if (p.t === 'pline') { if (p.pts.length > 1) lw(ow, p, p.pts, p.closed); }
       else if (p.t === 'hatch') hatch(ow, p, p.paths);
       else if (p.t === 'tick') ins(ow, 'Wsc - Quota', p.c, (p.f || 1) / 10, p.rot, p.layer);
-      else if (p.t === 'poly' && p.layer !== 'CONCI') { if (p.pts.length === 3) solid(ow, p, [p.pts[0], p.pts[1], p.pts[2], p.pts[2]]); else if (p.pts.length > 3) hatch(ow, p, [p.pts]); }
+      else if (p.t === 'poly' && p.layer !== 'CONCI') { const fl = p.fill; if (fl && fl[0] > 245 && fl[1] > 245 && fl[2] > 245) return; // fondo bianco delle etichette: nel DXF no
+        const q = fl && Math.abs(fl[0] - fl[1]) < 8 && Math.abs(fl[1] - fl[2]) < 8 ? {...p, color: fl[0] < 60 ? 7 : fl[0] < 150 ? 252 : 253} : p;
+        if (p.pts.length === 3) solid(ow, q, [p.pts[0], p.pts[1], p.pts[2], p.pts[2]]); else if (p.pts.length > 3) hatch(ow, q, p.pts.length ? [p.pts] : []); }
       else if (p.t === 'tbox') { let q;
         if (p.box) { const [w, h] = p.box, x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0]; q = [[x0, p.p[1] - h / 2], [x0 + w, p.p[1] - h / 2], [x0 + w, p.p[1] + h / 2], [x0, p.p[1] + h / 2]]; }
         else { const fs = p.fs || p.s / 1.3, w = p.txt.length * fs * 0.55 * 0.82, pd = fs * 0.72 * 0.45, x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0], ch = fs * 0.36 + pd;
@@ -720,7 +726,9 @@
     g(0, 'ENDSEC');
     return o.concat(body).join('\r\n') + '\r\n';
   }
-  function ascii(s) { return s.replace(/°/g, '%%d').replace(/[^\x20-\x7e%]/g, ch => ({'à': 'a', 'è': 'e', 'é': 'e', 'ì': 'i', 'ò': 'o', 'ù': 'u', '·': '-', '×': 'x', '₀': '0', 'Ø': '%%c', '–': '-', '−': '-', '’': "'"}[ch] || '?')); }
+  // testi DXF in ASCII: simboli AutoCAD (%%d, %%p, %%c) e lettere accentate come \U+XXXX (lette da AutoCAD in TEXT e MTEXT)
+  function ascii(s) { return s.replace(/°/g, '%%d').replace(/±/g, '%%p').replace(/[^\x20-\x7e%]/g, ch => ({'·': '-', '₀': '0', 'Ø': '%%c', '–': '-', '−': '-', '’': "'"}[ch]
+    || (ch.charCodeAt(0) < 0x10000 ? '\\U+' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0') : '?'))); }
 
 
   // ------------------------------------------------------------------ GOLFARI
@@ -1853,7 +1861,7 @@
     [RF, RP2, RS, RT].forEach(r => rect(...r, 'CORNICE', 0.18));
     const ptitle = (r, txt, S) => { T([r[0] + 2, r[1] + r[3] - 4], txt + (S ? '   1:' + S : ''), 2.8); };
     const xo = 12 + 30 + (WL - 40 - (U1 - U0) * k) / 2, X = u => xo + (u - U0) * k;
-    const xL = X(U0), xR = X(U1);
+    const xL = X(U0), xR = X(U1), VIEWS = [];
     const wrap = (txt, size, wmax) => { const out = []; let cur = ''; txt.split(' ').forEach(w => { const t = (cur + ' ' + w).trim(); if (t.length * size * 1.3 * 0.37 > wmax && cur) { out.push(cur); cur = w; } else cur = t; }); return out.concat(cur ? [cur] : []); };
 
     // ---- PROSPETTO della trave esterna (vista dal lato della trave, progressive crescenti verso destra)
@@ -1863,11 +1871,11 @@
     const FRONT = {f: [0, 1, 0], up: [0, 0, 1]};
     const HE = hiddenLine(local, local.map(m => featureEdges(m, 25)), FRONT, 2200);
     // sagome colorate dei conci (sotto le linee)
-    d.prof.forEach((pr, kk) => { if (pr.length < 2) return; const pts = pr.map(q => [X(q[0]), Y(q[1])]).concat([...pr].reverse().map(q => [X(q[0]), Y(q[2])])); poly(pts, FILL[kk % FILL.length], 'CONCI'); });
+    d.prof.forEach((pr, kk) => { if (pr.length < 2) return; const pts = pr.map(q => [X(q[0]), Y(q[1])]).concat([...pr].reverse().map(q => [X(q[0]), Y(q[2])])); poly(pts, FILL[kk % FILL.length], 'CONCI'); P[P.length - 1].sub = 'MACROCONCIO_PROSPETTO'; });
     // appoggi della trave del prospetto (sotto le linee)
     const sp = sups.filter(s => s.gi === d.pros.gi);
     sp.forEach(s => box(X(s.u - Ls / 2), Y(s.z), X(s.u + Ls / 2), Y(zG), GREY));
-    dropShort(HE.segs, 0.15, 0.01).forEach(sg => Ln([X(sg[0]), Y(sg[1])], [X(sg[2]), Y(sg[3])], 'CONTORNI', 0.22));
+    dropShort(HE.segs, 0.15, 0.01).forEach(sg => { Ln([X(sg[0]), Y(sg[1])], [X(sg[2]), Y(sg[3])], 'CONTORNI', 0.22); P[P.length - 1].sub = 'MACROCONCIO_PROSPETTO'; });
     Ln([xL - 8, Y(zG)], [xR + 8, Y(zG)], 'CONTORNI', 0.4); T([xL - 9, Y(zG) + 1], 'piano di appoggio', 1.8, 'ASSI', 'right');
     // conci: nome, giunti, baricentri (senza quote)
     const joints = []; for (let i = 1; i < d.conci.length; i++) joints.push((d.conci[i - 1].u1 + d.conci[i].u0) / 2);
@@ -1892,7 +1900,7 @@
     { const R = RP2; ptitle(R, 'PIANTA dall\'alto, appoggi sotto la piattabanda inferiore', SP);
       const yG = R[1] + R[3] - 20 - spare / 2, Yp = v => yG - (V1 - v) * k, view = {f: [0, 0, -1], up: [0, 1, 0]};
       const h0 = hiddenLine(local, local.map(m => contourEdges(edgeNormals(m), norm(view.f))), view, 2200);
-      dropShort(h0.segs, 0.25, 0.01).forEach(sg => Ln([X(sg[0]), Yp(sg[1])], [X(sg[2]), Yp(sg[3])], 'RETINI8', 0.1));
+      dropShort(h0.segs, 0.25, 0.01).forEach(sg => { Ln([X(sg[0]), Yp(sg[1])], [X(sg[2]), Yp(sg[3])], 'RETINI8', 0.1); P[P.length - 1].sub = 'MACROCONCIO_PIANTA'; });
       sups.forEach(s => box(X(s.u - Ls / 2), Yp(s.v - Bs / 2), X(s.u + Ls / 2), Yp(s.v + Bs / 2), GREY, 'APPOGGI', 0.25));
       const gv = [...d.girders].sort((a, b) => a.v - b.v);
       gv.forEach(g => { const y = Yp(g.v); P.push({t: 'circle', c: [xL - 19, y], r: 2.8, layer: 'SEZIONI', w: 0.3}); T([xL - 19, y], g.name, 2.1, 'SEZIONI', 'center'); P[P.length - 1].bold = true; dashed([xL - 16, y], [xR + 4, y], 'ASSI', 0.12); });
@@ -1907,7 +1915,7 @@
         Ln(a, ty, 'BARICENTRO', 0.3); arrow(ty, ey); mark(a); mark(b);
         T([tx[0] + 1.5 * ex[0] - 1.5 * ey[0], tx[1] - 3.5], 'x', 4.0, 'BARICENTRO', 'center'); P[P.length - 1].bold = true;
         T([ty[0] - 2.8, ty[1] - 1.5], 'y', 4.0, 'BARICENTRO', 'center'); P[P.length - 1].bold = true;
-        const geo = (g, q) => g ? [`X  ${nf(g[0], 3)}`, `Y  ${nf(g[1], 3)}`] : [`X  ${nf(q.X, 3)}  (modello)`, `Y  ${nf(q.Y, 3)}  (modello)`];
+        const n1 = L.n1 || 'P1', n2 = L.n2 || 'P2';
         // P1: riquadro a sinistra dei cerchi delle travi; P2: sotto la pianta, vicino al punto
         const yBelow = Yp(V0) - 4;
         const lab = (c, side, head, lines) => { const w = 23, h = 11.5;
@@ -1917,7 +1925,7 @@
           else Ln([Math.min(x0 + w - 2, Math.max(x0 + 2, c[0])), y0 + h], [c[0], c[1] - 0.9], 'BARICENTRO', 0.15);
           T([x0 + 1.2, y0 + h - 2.6], head, 2.0, 'BARICENTRO'); P[P.length - 1].bold = true; lines.forEach((t, i) => T([x0 + 1.2, y0 + h - 6.1 - i * 3.0], t, 1.9, 'TESTI')); };
         const s1 = ex[0] >= 0 ? -1 : 1;
-        lab(a, s1, `P1  TESTA ${L.name}`, geo(L.g1, L.P1)); lab(b, -s1, `P2  CODA ${L.name}`, geo(L.g2, L.P2)); }
+        lab(a, s1, `${n1}  TESTA ${L.name}`, ['origine del sistema', 'locale x, y']); lab(b, -s1, `${n2}  CODA ${L.name}`, ['direzione dell\'asse x']); }
     }
 
     // ---- SEZIONE A-A sulla fila di appoggi scelta, con le note di montaggio sotto
@@ -1935,9 +1943,10 @@
       const cx = R[0] + R[2] / 2, cy = RSd[1] + 14 + (HS - 30) / 2, mp = (U, V) => [cx + (U - (u0 + u1) / 2) * k2, cy + (V - (v0 + v1) / 2) * k2];
       ptitle(R, 'SEZIONE A-A', S2);
       line.forEach(s => { const a = mp(-s.v - Bs / 2, s.z), b = mp(-s.v + Bs / 2, zG); box(a[0], a[1], b[0], b[1], GREY); });
-      segs.forEach(sg => Ln(mp(sg[0], sg[1]), mp(sg[2], sg[3]), 'CONTORNI', 0.22));
-      cuts.forEach(c => { const a = hs.prj(...c[0]), b = hs.prj(...c[1]); Ln(mp(a[0], a[1]), mp(b[0], b[1]), 'TAGLIO', 0.5); });
+      segs.forEach(sg => { Ln(mp(sg[0], sg[1]), mp(sg[2], sg[3]), 'CONTORNI', 0.22); P[P.length - 1].sub = 'MACROCONCIO_SEZIONE'; });
+      cuts.forEach(c => { const a = hs.prj(...c[0]), b = hs.prj(...c[1]); Ln(mp(a[0], a[1]), mp(b[0], b[1]), 'TAGLIO', 0.5); P[P.length - 1].sub = 'MACROCONCIO_SEZIONE'; });
       const g0 = mp(u0, zG), g1 = mp(u1, zG); Ln([g0[0] - 3, g0[1]], [g1[0] + 3, g1[1]], 'CONTORNI', 0.4);
+      VIEWS.push({name: 'SEZIONE_A-A', S: S2, box: [R[0], R[1], R[2], R[3] - 9.5]});
       // asse della piattabanda inferiore su ogni blocco
       line.forEach(s => { const q0 = mp(-s.v, zG), q1 = mp(-s.v, s.z); P.push({t: 'pline', pts: [[q0[0], q0[1] - 3], [q1[0], q1[1] + 7]], layer: 'BARICENTRO', w: 0.18, ltype: 'TRATTOPUNTO'}); });
       if (line.length) { const s0 = line.reduce((a, s) => mp(-s.v, 0)[0] < mp(-a.v, 0)[0] ? s : a), q = mp(-s0.v - Bs / 2, (s0.z + zG) / 2); T([q[0] - 1.5, q[1]], 'asse piatt. inf.', 1.8, 'BARICENTRO', 'right'); }
@@ -1963,18 +1972,23 @@
           let xx = x0; cells.forEach((t, j) => { const c = cols[j]; T([c[2] === 'r' ? xx + c[1] - 2 : xx + 1.2, y], t, ts, 'TESTI', c[2] === 'r' ? 'right' : 'left'); if (j === 0) P[P.length - 1].bold = true; xx += c[1]; });
           if (i < rows.length - 1 && rows[i + 1].k !== s.k) Ln([x0, y - rowH / 2], [x0 + W, y - rowH / 2], 'CORNICE', 0.1); }); });
       Ln([RT[0] + 199, y0 + 2], [RT[0] + 199, y0 - rowH * (nH + 1) - 1], 'CORNICE', 0.15);
-      const yTo = d.loc && d.loc.yTo ? ` verso ${d.loc.yTo}` : '', nm = d.loc ? d.loc.name : 'T2';
+      const yTo = d.loc && d.loc.yTo ? ` verso ${d.loc.yTo}` : '', nm = d.loc ? d.loc.name : 'T2', n1 = (d.loc && d.loc.n1) || 'P1', n2 = (d.loc && d.loc.n2) || 'P2';
       let y = RT[1] + 10;
-      [`– x, y nel sistema locale (origine P1, asse x da P1 a P2, y ortogonale${yTo}), P1 e P2 centri delle estremità della piattabanda superiore di ${nm}; quote all'intradosso della piattabanda inferiore.`,
+      [`– x, y nel sistema locale (origine ${n1}, asse x da ${n1} a ${n2}, y ortogonale${yTo}), ${n1} e ${n2} punti georeferenziati, centri delle estremità della piattabanda superiore di ${nm}; quote all'intradosso della piattabanda inferiore.`,
        '– Il piano di riferimento di montaggio del concio è impostato alla quota 0,00 relativa al punto più basso del macroconcio. Se prevista la traslazione del macroconcio con carrellone, tutte le quote relative (z) devono essere aumentate del margine necessario per poter inserire il carrellone.']
         .forEach(t => { wrap(t, NOTE_S, 388).forEach(l => { T([RT[0] + 2, y], l, NOTE_S); y -= 4.2; }); }); }
 
     // ---- cartiglio
     cartWSC(P, `Appoggi provvisori a terra - ${d.name}`);
+    // DXF: foglio A3 a 1:100, ogni finestra (tranne il cartiglio) è un blocco in mm reali inserito con fattore 100/scala;
+    // dentro le viste il macroconcio è un blocco a sé
+    VIEWS.push({name: 'PROSPETTO', S: SP, box: [RF[0], RF[1], RF[2], RF[3] - 9.5]}, {name: 'PIANTA', S: SP, box: [RP2[0], RP2[1], RP2[2], RP2[3] - 9.5]}, {name: 'TABELLA', S: 100, box: RT});
+    tagViews(P, VIEWS); P.sheetScale = 100;
     // le campiture vanno sotto le linee
     const fills = P.filter(p => p.t === 'poly' && p.layer === 'CONCI'), grey = P.filter(p => p.t === 'poly' && p.layer === 'APPOGGI' && p.fill !== undefined && p.fill[0] > 100), rest = P.filter(p => !fills.includes(p) && !grey.includes(p));
     const labs = rest.filter((p, i) => p.top || (p.layer === 'APPOGGI' && (p.t === 'tbox' || (p.t === 'text' && p.bold && rest[i - 1] && rest[i - 1].t === 'tbox')))), rest2 = rest.filter(p => !labs.includes(p));
-    return {prims: [...fills, ...grey, ...rest2, ...labs], scale: SP}; // i nomi degli appoggi sopra a tutto
+    const out = [...fills, ...grey, ...rest2, ...labs]; out.sheetScale = 100; out.blockTag = P.blockTag;
+    return {prims: out, scale: SP, sheetScale: 100}; // i nomi degli appoggi sopra a tutto
   }
 
   // ------------------------------------------------------------------ TAVOLA "SAGOMA": pianta + 4 sezioni sotto i golfari

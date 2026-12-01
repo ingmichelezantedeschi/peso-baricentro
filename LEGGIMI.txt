@@ -67,6 +67,17 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+DXF DEGLI APPOGGI A BLOCCHI E NOMI DEI PUNTI (versione 62)
+- DXF della tavola degli appoggi come quello del posizionamento golfari: foglio A3 a 1:100 nello spazio modello;
+  ogni finestra (prospetto, pianta, sezione A-A, tabella) è un blocco PB_VISTA_… in mm reali, inserito con fattore
+  100/scala (pianta e prospetto al 200: 0,5); il cartiglio resta il suo blocco PB_CARTIGLIO_….
+  Dentro ogni vista il macroconcio è un blocco a sé: PB_MACROCONCIO_PIANTA_…, _PROSPETTO_…, _SEZIONE_….
+  Ai nomi si aggiunge la tavola (es. "_Appoggi Concio P2-P3").
+- Punti georeferenziati: non si inseriscono più le coordinate, solo i nomi (es. A e B) che hanno nella tavola di
+  tracciamento; compaiono in pianta, nella nota della tabella e nella copia/CSV.
+- DXF: lettere accentate e ± scritte come codici AutoCAD (\U+00E8, %%p) invece di essere tolte; i fondi bianchi
+  delle etichette non vanno più nel DXF, i blocchi grigi hanno il colore 253.
+
 PIATTABANDA INFERIORE IN PENDENZA (versione 61)
 - La v60 non trovava il piatto della piattabanda quando è lungo e in pendenza (quota minima del piatto diversa da quella
   della fila) e lo misurava solo sulla parte più bassa se inclinato in senso trasversale: ora il piatto si riconosce
