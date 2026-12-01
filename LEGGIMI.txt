@@ -67,6 +67,22 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+APPOGGI PROVVISORI A TERRA RIVISTI (versione 59)
+- Blocchi d'appoggio 80 x 80 cm (default; i vecchi 40 x 40 salvati diventano 80 x 80), disegnati in scala.
+- Blocchi in asse alla piattabanda inferiore di ogni trave (con anime inclinate non sta sotto quella superiore).
+- File esattamente a 1500 mm (distanza impostata) dalla fine di ogni sotto-concio: non si agganciano più agli irrigidimenti
+  (le frecce ‹ › della tabella spostano ancora la fila sull'irrigidimento vicino, se serve).
+- Sistema di coordinate "locale": origine P1 = centro dell'estremità della piattabanda superiore della trave centrale
+  all'inizio, asse x verso P2 (estremità opposta), y ortogonale. Nel pannello si inseriscono le coordinate georeferenziate
+  di P1 e P2 (salvate nel macroconcio): compaiono in tavola, e la copia/CSV riporta anche X, Y georeferenziate dei blocchi.
+  Avviso se la distanza P1-P2 data differisce da quella del modello di più di 5 cm.
+- Tavola: prospetto con i soli nomi dei conci e la distanza blocco - fine del sotto-concio; pianta con il macroconcio grigio
+  leggero (-Wsc Retini 8), senza quote lineari, con P1, P2 e gli assi x, y; sezione A-A al 100 con l'asse della piattabanda
+  inferiore sui blocchi e le note di montaggio; tabella su due colonne (App., Concio, Trave, Quota rel. (z), x loc., y loc.)
+  con carattere più grande e due note sotto; tolti il riquadro "Conci e appoggi" e le note sopra il cartiglio.
+- Cartiglio di tutte le tavole: logo WSC a sinistra, poi quello del committente/cliente.
+- Riquadri delle etichette un po' più larghi (con alcuni visualizzatori l'ultima cifra usciva).
+
 DXF AUTOCAD 2000 COME LA TAVOLA DI RIFERIMENTO (versione 58)
 - Il DXF ora è in formato AutoCAD 2000 (AC1015): polilinee leggere, retini, MTEXT.
 - Linee tratteggiate e tratto-punto: un'unica polilinea con il tipo di linea del layer

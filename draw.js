@@ -219,8 +219,9 @@
       [[349.5, 30], [349.5, 10]], [[374.26, 10], [374.26, 0]], [[235, 15], [235, 0]]].forEach(([a, b]) => ln(a, b));
     // loghi allineati a sinistra nel riquadro grigio: cliente, poi WSC (ridotto del 20 %)
     let lx = 6; const lg = SHEET.client === 'ALTRO' ? SHEET.custom : CLIENT_LOGOS[SHEET.client];
-    if (SHEET.client !== 'NESSUNO' && lg && lg.data && lg.w && lg.h) { const k = Math.min(48 / lg.w, 18 / lg.h), w = lg.w * k, h = lg.h * k; P.push({t: 'image', p: [X0 + lx, Y0 + 15 - h / 2], w, h, data: lg.data}); lx += w + 8; }
-    { const w = 40, h = w * LOGO.h / LOGO.w; P.push({t: 'image', p: [X0 + lx, Y0 + 15 - h / 2], w, h, data: LOGO.data}); }
+    // da sinistra: prima WSC, poi il logo del committente/cliente
+    { const w = 40, h = w * LOGO.h / LOGO.w; P.push({t: 'image', p: [X0 + lx, Y0 + 15 - h / 2], w, h, data: LOGO.data}); lx += w + 8; }
+    if (SHEET.client !== 'NESSUNO' && lg && lg.data && lg.w && lg.h) { const k = Math.min(48 / lg.w, 18 / lg.h), w = lg.w * k, h = lg.h * k; P.push({t: 'image', p: [X0 + lx, Y0 + 15 - h / 2], w, h, data: lg.data}); }
     const client = SHEET.client === 'ALTRO' ? (SHEET.custom && SHEET.custom.name) || '' : CLIENT_NAMES[SHEET.client] || '';
     const wrap2 = (t, n) => { t = String(t || ''); if (t.length <= n) return [t]; const i = t.lastIndexOf(' ', n); return i > 0 ? [t.slice(0, i), t.slice(i + 1)] : [t.slice(0, n), t.slice(n)]; };
     tx(179, 26.5, 'COMMESSA', 2.5, {b: true});
@@ -417,14 +418,14 @@
   // cartiglio in Arial Narrow, etichette blu in riquadro, baricentro in rosso, assi tratto-punto.
   const STY = {
     pdf: {FUNI: [0, 60, 220], GOLFARI: [70, 70, 70], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [120, 120, 120], QUOTE: [0, 0, 0], BARICENTRO: [220, 30, 30],
-      ORIGINE: [0, 130, 60], TESTI: [0, 0, 0], TITOLI: [0, 0, 0], SCALA: [110, 110, 110], CORNICE: [0, 0, 0], SEZIONI: [0, 60, 220], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [130, 130, 130], CARTROSSO: [165, 0, 0], CARTGRIGIO: [237, 237, 237], RETINO: [250, 150, 140], SEZLINE: [0, 0, 0]},
+      ORIGINE: [0, 130, 60], TESTI: [0, 0, 0], TITOLI: [0, 0, 0], SCALA: [110, 110, 110], CORNICE: [0, 0, 0], SEZIONI: [0, 60, 220], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [130, 130, 130], CARTROSSO: [165, 0, 0], CARTGRIGIO: [237, 237, 237], RETINO: [250, 150, 140], SEZLINE: [0, 0, 0], RETINI8: [128, 128, 128]},
     // layer DXF: nome, colore ACI, tipo di linea del layer, colore della singola entità (facoltativo)
     dxf: {CONTORNI: ['-Wsc AccProsp', 7, 'CONTINUOUS'], VISTA_3D: ['-Wsc Retini 8', 8, 'CONTINUOUS'], QUOTE: ['-Wsc Quote', 5, 'CONTINUOUS'],
       TESTI: ['-Wsc TestoB', 7, 'CONTINUOUS'], TITOLI: ['07_TITOLI', 4, 'CONTINUOUS'], SCALA: ['07_TITOLI', 4, 'CONTINUOUS', 2], ASSI: ['-Wsc Assi', 61, 'TRATTOPUNTO'],
       FUNI: ['-Wsc Funi', 5, 'CONTINUOUS'], GOLFARI: ['-Wsc AccSez', 3, 'CONTINUOUS'], BARICENTRO: ['-Wsc TestoR', 12, 'CONTINUOUS', 10], ORIGINE: ['-Wsc TestoR', 12, 'CONTINUOUS', 3],
       SEZIONI: ['-Wsc TestoR', 12, 'CONTINUOUS', 160], CORNICE: ['-Wsc Cartiglio', 7, 'CONTINUOUS'], TAGLIO: ['-Wsc AccSez', 3, 'CONTINUOUS'], APPOGGI: ['-Wsc AccSez', 3, 'CONTINUOUS'],
       CONCI: ['-Wsc Retini 8', 8, 'CONTINUOUS'], CARTIGLIO: ['-Wsc TestoB', 7, 'CONTINUOUS'], CARTROSSO: ['-Wsc TestoR', 12, 'CONTINUOUS'], CARTGRIGIO: ['-Wsc TestoR', 12, 'CONTINUOUS', 254],
-      RETINO: ['-Wsc Architet', 11, 'CONTINUOUS'], SEZLINE: ['-Wsc Linee sez', 4, 'DIVIDI2']},
+      RETINO: ['-Wsc Architet', 11, 'CONTINUOUS'], SEZLINE: ['-Wsc Linee sez', 4, 'DIVIDI2'], RETINI8: ['-Wsc Retini 8', 8, 'CONTINUOUS']},
     // tipi di linea: nel DXF quelli del riferimento (polilinea unica, tipo di linea del layer); nel PDF lo stesso disegno, in mm di carta
     lt: {TRATTOPUNTO: [0.5, -0.25, 0, -0.25], NASCOSTA: [0.25, -0.125], DIVIDI2: [0.25, -0.125, 0, -0.125, 0, -0.125]},
     ltPdf: {TRATTOPUNTO: [3, 0.8, 0.25, 0.8], NASCOSTA: [2, 1], DIVIDI2: [2, 0.6, 0.25, 0.6, 0.25, 0.6]},
@@ -490,7 +491,7 @@
         doc.setFillColor(255, 255, 255); doc.setDrawColor(...c); doc.setLineWidth(0.2); doc.rect(x0, Y(p.p[1]) - h / 2, w, h, 'FD');
       } else if (p.t === 'tbox') { // riquadro con sfondo bianco sotto un testo (etichette)
         const fs = p.fs || p.s / 1.3, hs = setFont({...p, s: fs, role: p.role || 'quote', bold: p.bold === undefined ? true : p.bold});
-        const w = doc.getTextWidth(p.txt) * hs, cap = fs * 0.72, pd = Math.max(0.8, cap * 0.45);
+        const w = doc.getTextWidth(p.txt) * Math.max(hs, 0.97), cap = fs * 0.72, pd = Math.max(0.8, cap * 0.45); // largo anche se il visualizzatore non comprime il testo
         const x0 = p.align === 'right' ? p.p[0] - w : p.align === 'center' ? p.p[0] - w / 2 : p.p[0]; doc.setFillColor(255, 255, 255); doc.setDrawColor(...c); doc.setLineWidth(0.2);
         doc.rect(x0 - pd, Y(p.p[1]) - cap / 2 - pd, w + 2 * pd, cap + 2 * pd, 'FD');
       } else if (p.t === 'text') { doc.setTextColor(...c); const hs = setFont(p), w = doc.getTextWidth(p.txt) * hs, o = p.align === 'center' ? -w / 2 : p.align === 'right' ? -w : 0, a = (p.rot || 0) * Math.PI / 180;
@@ -1024,11 +1025,12 @@
       const r = best ? {v: best.v, w: best.w, z: best.z, web: g.v, top: g.z, missing: false} : {v: g.v, w: g.w, z: NaN, web: g.v, top: g.z, missing: true};
       cache.set(key, r); return r;
     }
-    /** appoggio sotto l'anima della trave gi alla progressiva u: sella Ls (lungo l'asse) × Bs (trasversale) */
-    function pointBelow(gi, u, Ls = 0.4, Bs = 0.4) {
+    /** appoggio in asse alla piattabanda inferiore della trave gi alla progressiva u: blocco Ls (lungo l'asse) × Bs (trasversale).
+     *  Con anime inclinate la piattabanda inferiore non sta sotto quella superiore: il blocco va sotto quella inferiore. */
+    function pointBelow(gi, u, Ls = 0.8, Bs = 0.8) {
       let b = bottomAt(gi, u);
       if (b.missing) for (const du of [0.1, -0.1, 0.2, -0.2]) { const q = bottomAt(gi, u + du); if (!q.missing) { b = q; break; } }
-      const v = b.web;
+      const v = b.missing ? b.web : b.v;
       let tot = 0, ok = 0;
       for (let du = -Ls / 2; du <= Ls / 2 + 1e-9; du += cell) for (let dv = -Bs / 2; dv <= Bs / 2 + 1e-9; dv += cell) {
         const x = Math.round(gu(u + du)), y = Math.round(gv(v + dv)); tot++;
@@ -1040,7 +1042,7 @@
       els.forEach(e => { if (!e.small) return; const uc = (e.u0 + e.u1) / 2, vc = (e.v0 + e.v1) / 2;
         if (Math.abs(uc - u) < Ls / 2 + 0.03 && Math.abs(vc - v) < Bs / 2 + 0.03 && e.z0 < b.z + 0.03 && e.z1 > b.z - 0.2) bolts++; });
       const xy = lm.fromUV(u, v);
-      return {gi, u, v, x: xy[0], y: xy[1], z: b.z, bf: {v: b.v, w: b.w}, top: b.top, support: tot ? ok / tot : 0, bolts, missing: b.missing};
+      return {gi, u, v, web: b.web, x: xy[0], y: xy[1], z: b.z, bf: {v: b.v, w: b.w}, top: b.top, support: tot ? ok / tot : 0, bolts, missing: b.missing};
     }
     return {bottomAt, pointBelow, flanges};
   }
@@ -1617,15 +1619,15 @@
    * ultimo concio: a dEnd dall'estremità. Ogni fila sull'asse di diaframma/irrigidimento più adatto.
    */
   function placeSupportsMacro(lm, sm, conci, cfg) {
-    const gs = cfg.girders, dJ = cfg.dJ != null ? cfg.dJ : 1.5, dEnd = cfg.free > 0 ? cfg.free : (cfg.dJ != null ? cfg.dJ : 1.5), dStart = cfg.free > 0 ? cfg.free : dEnd, Ls = cfg.Ls || 0.4, Bs = cfg.Bs || 0.4, rev = !!cfg.rev, out = [];
+    const gs = cfg.girders, dJ = cfg.dJ != null ? cfg.dJ : 1.5, dEnd = cfg.free > 0 ? cfg.free : (cfg.dJ != null ? cfg.dJ : 1.5), dStart = cfg.free > 0 ? cfg.free : dEnd, Ls = cfg.Ls || 0.8, Bs = cfg.Bs || 0.8, rev = !!cfg.rev, out = [];
     const S = rev ? -1 : 1, n = conci.length;
     const ord = rev ? [...conci].reverse() : conci;              // ordine di lavoro: dal concio 1
     const lo = c => rev ? c.u1 : c.u0, hi = c => rev ? c.u0 : c.u1;   // inizio/fine nel verso di lavoro
     const stAll = gi => lm.stations[gi].map(s => s.u);
     const nearest = (arr, u) => arr.reduce((b, x) => b == null || Math.abs(x - u) < Math.abs(b - u) ? x : b, null);
     const inC = (c, u) => u > Math.min(c.u0, c.u1) + 0.2 && u < Math.max(c.u0, c.u1) - 0.2;
-    // fila alla distanza esatta; si porta sull'irrigidimento solo se ce n'è uno entro 0,30 m
-    const snap = (t, c) => { let best = null; gs.forEach(gi => stAll(gi).forEach(u => { if (inC(c, u) && Math.abs(u - t) <= 0.3 && (best == null || Math.abs(u - t) < Math.abs(best - t))) best = u; })); return best == null ? t : best; };
+    // fila esattamente alla distanza data dal giunto (o dall'estremità): regola di cantiere, senza agganciarsi agli irrigidimenti
+    const snap = t => t;
     const rows = []; // {k (indice reale del concio), side, t, u}
     ord.forEach((c, j) => {
       const last = j === n - 1, first = j === 0;
@@ -1636,10 +1638,51 @@
     rows.sort((a, b) => S * (a.u - b.u));
     rows.forEach(r => { const key = r.k + ':' + r.side; if (cfg.custom && cfg.custom[key] != null) { r.u = cfg.custom[key]; r.moved = true; } });
     rows.forEach(r => gs.forEach(gi => {
-      let u = r.u; const st = stAll(gi).filter(x => inC(conci[r.k], x)); if (!r.moved) { const nn = nearest(st, u); if (nn != null && Math.abs(nn - u) < 0.05) u = nn; }
+      const u = r.u, st = stAll(gi).filter(x => inC(conci[r.k], x));
       const p = sm.pointBelow(gi, u, Ls, Bs); p.near = st.length ? Math.min(...st.map(s => Math.abs(s - u))) : null;
       out.push({...p, k: r.k, side: r.side, target: r.t, moved: !!r.moved, role: r.role}); }));
     return out;
+  }
+
+  /**
+   * Sistema di riferimento "locale" per il tracciamento a terra: origine P1 = centro dell'estremità della piattabanda superiore
+   * della trave centrale all'inizio (nel verso di lavoro), asse x verso P2 = centro dell'estremità opposta, y ortogonale (antiorario).
+   * Il centro dell'estremità si trova intersecando le facce superiori della piattabanda con la linea d'asse della trave.
+   */
+  function supportLocal(st, cfg) {
+    const {lm, meshes} = st, els = lm._dbg.els, ng = lm.girders.length;
+    const byV = lm.girders.map((g, gi) => ({gi, v: lm.girderAt(gi, 0).v})).sort((a, b) => a.v - b.v);
+    const gc = ng % 2 ? byV[(ng - 1) / 2] : byV.slice(ng / 2 - 1, ng / 2 + 1).sort((a, b) => Math.abs(a.v - (st.vcog || 0)) - Math.abs(b.v - (st.vcog || 0)))[0];
+    const gi = gc.gi;
+    const end = dir => { // dir +1: estremità con u maggiore
+      let u = dir > 0 ? lm.umax : lm.umin, g = lm.girderAt(gi, u);
+      for (let i = 0; i < 12 && g.missing; i++) { u -= dir * 0.5; g = lm.girderAt(gi, u); }
+      const v = g.v, z = g.z; let ext = null; const segs = [];
+      els.forEach(e => { if (e.small || e.z1 < z - 0.3 || e.z0 > z + 0.3 || e.v0 > v + 0.01 || e.v1 < v - 0.01) return; const p = e.m.pos, ix = e.m.idx;
+        for (let t = 0; t < ix.length; t += 3) { const q = [0, 1, 2].map(j => { const i = ix[t + j] * 3; const w = lm.toUV(p[i], p[i + 1]); return [w[0], w[1], p[i + 2]]; });
+          const e1 = [q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]], e2 = [q[2][0] - q[0][0], q[2][1] - q[0][1], q[2][2] - q[0][2]];
+          const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], nl = Math.hypot(...n);
+          if (!nl || Math.abs(n[2]) / nl < 0.9) continue;             // facce orizzontali (u, v destrorso: il verso della normale si controlla con la quota)
+          const hit = [];
+          for (let j = 0; j < 3; j++) { const a = q[j], b = q[(j + 1) % 3]; if ((a[1] - v) * (b[1] - v) <= 0 && a[1] !== b[1]) { const k = (v - a[1]) / (b[1] - a[1]); hit.push([a[0] + (b[0] - a[0]) * k, a[2] + (b[2] - a[2]) * k]); } }
+          if (hit.length < 2) continue; hit.sort((x, y) => x[0] - y[0]);
+          const far = dir > 0 ? hit[hit.length - 1] : hit[0];
+          if (Math.abs(far[1] - z) < 0.05 + 0.03 * Math.abs(far[0] - u)) segs.push([hit[0][0], hit[hit.length - 1][0], far[1]]); } });
+      // si parte da dentro la trave e si prosegue sui tratti contigui (fessure fino a 12 cm) fino all'estremità
+      const top = segs; // faccia superiore e inferiore della piattabanda finiscono alla stessa progressiva
+      top.sort((a, b) => dir > 0 ? a[0] - b[0] : b[1] - a[1]); let cur = u;
+      top.forEach(s => { if (dir > 0 ? (s[0] <= cur + 0.12 && s[1] > cur) : (s[1] >= cur - 0.12 && s[0] < cur)) cur = dir > 0 ? s[1] : s[0]; });
+      ext = cur; const xy = lm.fromUV(ext, v); return {u: ext, v, x: xy[0], y: xy[1], z};
+    };
+    const a = end(cfg.rev ? 1 : -1), b = end(cfg.rev ? -1 : 1);
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, ex = [(b.x - a.x) / L, (b.y - a.y) / L], ey = [-ex[1], ex[0]];
+    const loc = (x, y) => [(x - a.x) * ex[0] + (y - a.y) * ex[1], (x - a.x) * ey[0] + (y - a.y) * ey[1]];
+    return {gi, p1: a, p2: b, len: L, ex, ey, loc};
+  }
+  /** coordinate georeferenziate da quelle locali, con P1 e P2 dati nel sistema del cantiere */
+  function localToGeo(g1, g2, xl, yl) {
+    const L = Math.hypot(g2[0] - g1[0], g2[1] - g1[1]) || 1, ex = [(g2[0] - g1[0]) / L, (g2[1] - g1[1]) / L];
+    return [g1[0] + xl * ex[0] - yl * ex[1], g1[1] + xl * ex[1] + yl * ex[0]];
   }
 
   /** sagoma della trave gi fra u0 e u1: [u, quota estradosso, quota intradosso] */
@@ -1764,24 +1807,26 @@
     const FILL = [[160, 222, 245], [246, 196, 232], [160, 236, 196], [250, 224, 160], [205, 196, 246], [246, 206, 176]], GREY = [195, 195, 195];
     rect(5, 5, 410, 287, 'CORNICE', 0.5);
 
-    // ---- impaginazione come le tavole dei golfari: riquadri con titolo in alto a sinistra, tabella in basso, sezione e riepilogo a destra
-    const nS = d.sups.length, rowH = nS > 24 ? 2.8 : nS > 15 ? 3.2 : 4.0, tabH = 12 + (nS + 1) * rowH;
+    // ---- impaginazione: viste longitudinali a sinistra, sezione con le note a destra, tabella su due colonne in basso
+    const nS = d.sups.length, nH = Math.ceil(nS / 2), rowH = nH > 16 ? 4.0 : nH > 12 ? 4.8 : 6.0, ts = rowH >= 6 ? 3.45 : rowH >= 4.8 ? 2.8 : 2.3;
+    const NOTE_S = 2.45, tabH = 10 + (nH + 1) * rowH + 14;
     const yB1 = 50 + tabH + 2, Hv = 287 - yB1;           // altezza disponibile per le viste
     const zr = Z1 - zG, vr = V1 - V0, WL = 276;           // colonna sinistra: viste longitudinali
-    const kL = (WL - 48) / (U1 - U0), kH = (Hv - 86) / (zr + vr), SP = pick(1000 / Math.min(kL, kH)), k = 1000 / SP;
-    const spare = Math.max(0, Hv - 86 - (zr + vr) * k) / 2;
-    const hF = zr * k + 44 + spare, hP2 = Hv - hF;
+    const kL = (WL - 48) / (U1 - U0), kH = (Hv - 70) / (zr + vr), SP = pick(1000 / Math.min(kL, kH)), k = 1000 / SP;
+    const spare = Math.max(0, Hv - 70 - (zr + vr) * k) / 2;
+    const hF = zr * k + 36 + spare, hP2 = Hv - hF;
     const RF = [12, 287 - hF, WL, hF], RP2 = [12, yB1, WL, hP2];
-    const RS = [12 + WL + 2, yB1 + Hv * 0.42, 408 - (14 + WL), Hv * 0.58], RR = [RS[0], yB1, RS[2], Hv * 0.42 - 0], RT = [12, 50, 396, tabH];
-    [RF, RP2, RS, RR, RT].forEach(r => rect(...r, 'CORNICE', 0.18));
+    const RS = [12 + WL + 2, yB1, 408 - (14 + WL), Hv], RT = [12, 50, 396, tabH];
+    [RF, RP2, RS, RT].forEach(r => rect(...r, 'CORNICE', 0.18));
     const ptitle = (r, txt, S) => { T([r[0] + 2, r[1] + r[3] - 4], txt + (S ? '   1:' + S : ''), 2.8); };
     const xo = 12 + 30 + (WL - 40 - (U1 - U0) * k) / 2, X = u => xo + (u - U0) * k;
     const xL = X(U0), xR = X(U1);
+    const wrap = (txt, size, wmax) => { const out = []; let cur = ''; txt.split(' ').forEach(w => { const t = (cur + ' ' + w).trim(); if (t.length * size * 1.3 * 0.37 > wmax && cur) { out.push(cur); cur = w; } else cur = t; }); return out.concat(cur ? [cur] : []); };
 
     // ---- PROSPETTO della trave esterna (vista dal lato della trave, progressive crescenti verso destra)
     let yc = RF[1] + RF[3] - spare / 2;
     ptitle(RF, `PROSPETTO ${d.pros.name}`, SP);
-    const yLab = yc - 10, yTopCh = yc - 17, yGeoTop = yc - 23, Y = z => yGeoTop - (Z1 - z) * k;
+    const yLab = yc - 10, yTopCh = yc - 14, yGeoTop = yc - 17, Y = z => yGeoTop - (Z1 - z) * k;
     const FRONT = {f: [0, 1, 0], up: [0, 0, 1]};
     const HE = hiddenLine(local, local.map(m => featureEdges(m, 25)), FRONT, 2200);
     // sagome colorate dei conci (sotto le linee)
@@ -1791,47 +1836,59 @@
     sp.forEach(s => box(X(s.u - Ls / 2), Y(s.z), X(s.u + Ls / 2), Y(zG), GREY));
     dropShort(HE.segs, 0.15, 0.01).forEach(sg => Ln([X(sg[0]), Y(sg[1])], [X(sg[2]), Y(sg[3])], 'CONTORNI', 0.22));
     Ln([xL - 8, Y(zG)], [xR + 8, Y(zG)], 'CONTORNI', 0.4); T([xL - 9, Y(zG) + 1], 'piano di appoggio', 1.8, 'ASSI', 'right');
-    // conci: nome e peso, giunti, baricentri
+    // conci: nome, giunti, baricentri (senza quote)
     const joints = []; for (let i = 1; i < d.conci.length; i++) joints.push((d.conci[i - 1].u1 + d.conci[i].u0) / 2);
     d.conci.forEach((c, kk) => {
       const xm = X((c.u0 + c.u1) / 2), hw = Math.min(16, (X(c.u1) - X(c.u0)) / 2 - 0.5); P.push({t: 'poly', pts: [[xm - hw, yLab - 2.2], [xm + hw, yLab - 2.2], [xm + hw, yLab + 2.8], [xm - hw, yLab + 2.8]], fill: FILL[kk % FILL.length], layer: 'CONCI'});
-      T([xm, yLab], hw > 13 ? `${c.name} · ${nf(c.W, 1)} t` : c.name.replace('Concio ', 'C'), 2.1, 'TESTI', 'center'); P[P.length - 1].bold = true;
+      T([xm, yLab], hw > 9 ? c.name : c.name.replace('Concio ', 'C'), 2.1, 'TESTI', 'center'); P[P.length - 1].bold = true;
       const xc = X(c.ucog), ycg = Y(c.zcog);
       P.push({t: 'circle', c: [xc, ycg], r: 1.1, layer: 'BARICENTRO', w: 0.3}); P.push({t: 'sector', c: [xc, ycg], r: 1.1, a0: 0, a1: 90, layer: 'BARICENTRO'}); P.push({t: 'sector', c: [xc, ycg], r: 1.1, a0: 180, a1: 270, layer: 'BARICENTRO'});
       T([xc + 1.8, ycg + 1.2], 'CdG', 1.9, 'BARICENTRO');
-      
-      dashed([xc, yTopCh + 1], [xc, Y(zG) + 1], 'ASSI', 0.12);
     });
     joints.forEach(u => dashed([X(u), yTopCh + 1], [X(u), Y(zG) - 2], 'ASSI', 0.2));
-    // quote: in alto estremità, baricentri e giunti; in basso estremità e appoggi
-    chain([U0, U1, ...joints, ...d.conci.map(c => c.ucog)].map(u => ({u, x: X(u)})), yTopCh, null);
+    // in basso: distanza di ogni blocco dalla fine del suo sotto-concio
     const yBotCh = Y(zG) - 10.5;
-    sp.forEach(s => { const x = X(s.u), y = Y(s.z); poly([[x, y], [x - 1.3, y + 2], [x + 1.3, y + 2]], [0, 0, 0], 'APPOGGI'); T([x + 1.8, y - 2.8], s.dz, 2.0, 'QUOTE'); LB([x, Y(zG) - 4.6], 'A' + s.n, 2.6); });
-    chain([U0, U1, ...sp.map(s => s.u)].map(u => ({u, x: X(u)})), yBotCh, Y(zG));
+    sp.forEach(s => { const x = X(s.u), y = Y(s.z), c = d.conci[s.k], ue = Math.abs(s.u - c.u0) < Math.abs(s.u - c.u1) ? c.u0 : c.u1;
+      poly([[x, y], [x - 1.3, y + 2], [x + 1.3, y + 2]], [0, 0, 0], 'APPOGGI'); T([x + Ls / 2 * k + 0.8, y - 2.8], s.dz, 2.0, 'QUOTE'); LB([x, Y(zG) - 4.6], 'A' + s.n, 2.6);
+      const xe = X(ue); [x, xe].forEach(xx => Ln([xx, Y(zG)], [xx, yBotCh - 1], 'QUOTE', 0.1)); hd(Math.min(x, xe), Math.max(x, xe), yBotCh, mm(s.u - ue)); });
+    T([xL + 4, yBotCh - 7], `Blocchi d'appoggio a ${mm(d.dJ != null ? d.dJ : 1.5)} mm dalla fine del sotto-concio (regola generale)`, 2.0, 'TESTI');
     // segni delle sezioni
     const xs = X(d.sec.u); [[yTopCh + 3, 'A'], [yBotCh - 4, 'A']].forEach(([y, t]) => { Ln([xs, y - 1.5], [xs, y + 1.5], 'SEZIONI', 0.6); T([xs - 1.2, y], t, 2.4, 'SEZIONI', 'right'); P[P.length - 1].bold = true; });
 
-    // ---- PIANTE 1-1 (dall'alto) e 2-2 (intradosso, vista dal basso ribaltata): stessa scala e stesse progressive del prospetto
-    const plan = (R, view, flip, label, withChain) => {
-      ptitle(R, label, SP);
-      const yG = R[1] + R[3] - 20 - spare / 2, Yp = v => yG - (V1 - v) * k;
-      sups.forEach(s => box(X(s.u - Ls / 2), Yp(s.v - Bs / 2), X(s.u + Ls / 2), Yp(s.v + Bs / 2), GREY, 'APPOGGI', 0.25));
+    // ---- PIANTA dall'alto: macroconcio grigio leggero, blocchi, punti P1 e P2 e assi del sistema locale
+    { const R = RP2; ptitle(R, 'PIANTA dall\'alto, appoggi sotto la piattabanda inferiore', SP);
+      const yG = R[1] + R[3] - 20 - spare / 2, Yp = v => yG - (V1 - v) * k, view = {f: [0, 0, -1], up: [0, 1, 0]};
       const h0 = hiddenLine(local, local.map(m => contourEdges(edgeNormals(m), norm(view.f))), view, 2200);
-      dropShort(h0.segs, 0.25, 0.01).forEach(sg => Ln([X(sg[0]), Yp(flip ? -sg[1] : sg[1])], [X(sg[2]), Yp(flip ? -sg[3] : sg[3])], 'CONTORNI', 0.22));
-      // travi: cerchio col nome, asse, interasse
+      dropShort(h0.segs, 0.25, 0.01).forEach(sg => Ln([X(sg[0]), Yp(sg[1])], [X(sg[2]), Yp(sg[3])], 'RETINI8', 0.1));
+      sups.forEach(s => box(X(s.u - Ls / 2), Yp(s.v - Bs / 2), X(s.u + Ls / 2), Yp(s.v + Bs / 2), GREY, 'APPOGGI', 0.25));
       const gv = [...d.girders].sort((a, b) => a.v - b.v);
       gv.forEach(g => { const y = Yp(g.v); P.push({t: 'circle', c: [xL - 19, y], r: 2.8, layer: 'SEZIONI', w: 0.3}); T([xL - 19, y], g.name, 2.1, 'SEZIONI', 'center'); P[P.length - 1].bold = true; dashed([xL - 16, y], [xR + 4, y], 'ASSI', 0.12); });
-      for (let i = 1; i < gv.length; i++) vd(Yp(gv[i - 1].v), Yp(gv[i].v), xL - 8, mm(gv[i].v - gv[i - 1].v), true);
-      if (withChain) sups.filter(s => s.gi === gv[0].gi).length && chain([U0, U1, ...sups.filter(s => s.gi === gv[0].gi).map(s => s.u)].map(u => ({u, x: X(u)})), Yp(V0) - 7, null);
-      if (!flip) { const gTop = gv[gv.length - 1].gi, yOut = Yp(V1) + 5; // trave in alto: nome sopra l'ingombro della struttura, con richiamo
-        sups.forEach(s => { const q = s.gi === gTop ? [X(s.u), yOut] : [X(s.u), Yp(s.v + Bs / 2) + 2.6]; if (s.gi === gTop) Ln([X(s.u), Yp(s.v + Bs / 2)], [X(s.u), yOut - 1.2], 'APPOGGI', 0.15); LB(q, 'A' + s.n, 2.8); QB([q[0] + 2.6 + String(s.n).length * 1.9, q[1]], s.dz, 2.4); }); }
-      else sups.forEach(s => { if (s.gi !== gv[gv.length - 1].gi || gv.length === 1) { T([X(s.u), Yp(s.v - Bs / 2) - 2.2], 'A' + s.n, 2.0, 'APPOGGI', 'center'); P[P.length - 1].bold = true; } });
-      return Yp(V0) - (withChain ? 10 : 4);
-    };
-    plan(RP2, {f: [0, 0, -1], up: [0, 1, 0]}, false, 'PIANTA dall\'alto, appoggi sotto la piattabanda inferiore', true);
+      const gTop = gv[gv.length - 1].gi, yOut = Yp(V1) + 5; // trave in alto: nome sopra l'ingombro della struttura, con richiamo
+      sups.forEach(s => { const q = s.gi === gTop ? [X(s.u), yOut] : [X(s.u), Yp(s.v + Bs / 2) + 2.6]; if (s.gi === gTop) Ln([X(s.u), Yp(s.v + Bs / 2)], [X(s.u), yOut - 1.2], 'APPOGGI', 0.15); LB(q, 'A' + s.n, 2.8); QB([q[0] + 2.6 + String(s.n).length * 1.9, q[1]], s.dz, 2.4); });
+      if (d.loc) { const L = d.loc, pp = q => { const w = d.toUV(q.x, q.y); return [X(w[0]), Yp(w[1])]; }, a = pp(L.p1), b = pp(L.p2);
+        const dl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ex = [(b[0] - a[0]) / dl, (b[1] - a[1]) / dl], ey = [-ex[1], ex[0]];
+        const mark = c => { P.push({t: 'circle', c, r: 0.9, layer: 'BARICENTRO', w: 0.25}); Ln([c[0] - 1.4, c[1]], [c[0] + 1.4, c[1]], 'BARICENTRO', 0.2); Ln([c[0], c[1] - 1.4], [c[0], c[1] + 1.4], 'BARICENTRO', 0.2); };
+        const arrow = (tip, u) => { const n = [-u[1], u[0]], bb = [tip[0] - 2.3 * u[0], tip[1] - 2.3 * u[1]]; P.push({t: 'poly', pts: [tip, [bb[0] + 0.8 * n[0], bb[1] + 0.8 * n[1]], [bb[0] - 0.8 * n[0], bb[1] - 0.8 * n[1]]], fill: [220, 30, 30], layer: 'BARICENTRO'}); };
+        const tx = [b[0] + 7 * ex[0], b[1] + 7 * ex[1]], ty = [a[0] + 13 * ey[0], a[1] + 13 * ey[1]];
+        P.push({t: 'pline', pts: [a, tx], layer: 'BARICENTRO', w: 0.3, ltype: 'TRATTOPUNTO'}); arrow(tx, ex);
+        Ln(a, ty, 'BARICENTRO', 0.3); arrow(ty, ey); mark(a); mark(b);
+        T([tx[0] + 1.5 * ex[0] - 1.5 * ey[0], tx[1] - 3.5], 'x', 4.0, 'BARICENTRO', 'center'); P[P.length - 1].bold = true;
+        T([ty[0] - 2.8, ty[1] - 1.5], 'y', 4.0, 'BARICENTRO', 'center'); P[P.length - 1].bold = true;
+        const geo = (g, q) => g ? [`X  ${nf(g[0], 3)}`, `Y  ${nf(g[1], 3)}`] : [`X  ${nf(q.X, 3)}  (modello)`, `Y  ${nf(q.Y, 3)}  (modello)`];
+        // P1: riquadro a sinistra dei cerchi delle travi; P2: sotto la pianta, vicino al punto
+        const yBelow = Yp(V0) - 4;
+        const lab = (c, side, head, lines) => { const w = 23, h = 11.5;
+          const x0 = side < 0 ? Math.max(R[0] + 1.5, Math.min(c[0] - 8 - w, xL - 19 - 2.8 - 1.5 - w)) : Math.min(R[0] + R[2] - 1.5 - w, Math.max(R[0] + 1.5, c[0] - w + 6)), y0 = side < 0 ? c[1] + 3 : yBelow - h;
+          P.push({t: 'poly', pts: [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]], fill: [255, 255, 255], layer: 'BARICENTRO'}); rect(x0, y0, w, h, 'BARICENTRO', 0.18);
+          if (side < 0) { const xe = Math.max(x0 + w, Math.min(c[0] - 3, xL - 12)); if (xe > x0 + w) Ln([x0 + w, y0 + 3], [xe, y0 + 3], 'BARICENTRO', 0.15); Ln([xe, y0 + 3], [c[0] - 0.6, c[1] + 0.6], 'BARICENTRO', 0.15); } // sopra i cerchi delle travi
+          else Ln([Math.min(x0 + w - 2, Math.max(x0 + 2, c[0])), y0 + h], [c[0], c[1] - 0.9], 'BARICENTRO', 0.15);
+          T([x0 + 1.2, y0 + h - 2.6], head, 2.0, 'BARICENTRO'); P[P.length - 1].bold = true; lines.forEach((t, i) => T([x0 + 1.2, y0 + h - 6.1 - i * 3.0], t, 1.9, 'TESTI')); };
+        const s1 = ex[0] >= 0 ? -1 : 1;
+        lab(a, s1, `P1  TESTA ${L.name}`, geo(L.g1, L.P1)); lab(b, -s1, `P2  CODA ${L.name}`, geo(L.g2, L.P2)); }
+    }
 
-    // ---- SEZIONE A-A sulla fila di appoggi scelta
-    { const R = RS;
+    // ---- SEZIONE A-A sulla fila di appoggi scelta, con le note di montaggio sotto
+    { const R = RS, HS = R[3] * 0.55, RSd = [R[0], R[1] + R[3] - HS, R[2], HS];
       const at = d.sec.u - 0.12, view = {f: [1, 0, 0], up: [0, 0, 1]};
       const cuts = []; local.forEach(m => cutLines(m, 0, at).forEach(c => cuts.push(c)));
       const pl = [[0, 1, at + 1e-4], [0, -1, at + 0.6]], beyond = local.map(m => clipMesh(m, pl)).filter(m => m.idx.length);
@@ -1841,45 +1898,45 @@
       const hs = hiddenLine(beyond.concat([cm]), edges, view, 1400), segs = dropShort(hs.segs, 0.05, 0.004);
       const line = sups.filter(s => Math.abs(s.u - d.sec.u) < 0.35);
       const u0 = Math.min(hs.umin, ...line.map(s => -s.v - Bs)), u1 = Math.max(hs.umax, ...line.map(s => -s.v + Bs)), v0 = zG, v1 = hs.vmax;
-      const S2 = pick(Math.max((u1 - u0) / (R[2] - 20), (v1 - v0) / (R[3] - 26)) * 1000), k2 = 1000 / S2;
-      const cx = R[0] + R[2] / 2, cy = R[1] + 12 + (R[3] - 24) / 2, mp = (U, V) => [cx + (U - (u0 + u1) / 2) * k2, cy + (V - (v0 + v1) / 2) * k2];
+      const S2 = Math.max(100, pick(Math.max((u1 - u0) / (R[2] - 10), (v1 - v0) / (HS - 30)) * 1000)), k2 = 1000 / S2; // al 100 se ci sta
+      const cx = R[0] + R[2] / 2, cy = RSd[1] + 14 + (HS - 30) / 2, mp = (U, V) => [cx + (U - (u0 + u1) / 2) * k2, cy + (V - (v0 + v1) / 2) * k2];
       ptitle(R, 'SEZIONE A-A', S2);
       line.forEach(s => { const a = mp(-s.v - Bs / 2, s.z), b = mp(-s.v + Bs / 2, zG); box(a[0], a[1], b[0], b[1], GREY); });
       segs.forEach(sg => Ln(mp(sg[0], sg[1]), mp(sg[2], sg[3]), 'CONTORNI', 0.22));
       cuts.forEach(c => { const a = hs.prj(...c[0]), b = hs.prj(...c[1]); Ln(mp(a[0], a[1]), mp(b[0], b[1]), 'TAGLIO', 0.5); });
       const g0 = mp(u0, zG), g1 = mp(u1, zG); Ln([g0[0] - 3, g0[1]], [g1[0] + 3, g1[1]], 'CONTORNI', 0.4);
-      line.forEach(s => { const q = mp(-s.v, s.z); poly([q, [q[0] - 1.2, q[1] + 1.8], [q[0] + 1.2, q[1] + 1.8]], [0, 0, 0], 'APPOGGI'); T([q[0] + 1.5, q[1] + 2], s.dz, 2.0, 'QUOTE'); LB([q[0], g0[1] - 4.4], 'A' + s.n, 2.6); });
+      // asse della piattabanda inferiore su ogni blocco
+      line.forEach(s => { const q0 = mp(-s.v, zG), q1 = mp(-s.v, s.z); P.push({t: 'pline', pts: [[q0[0], q0[1] - 3], [q1[0], q1[1] + 7]], layer: 'BARICENTRO', w: 0.18, ltype: 'TRATTOPUNTO'}); });
+      if (line.length) { const s0 = line.reduce((a, s) => mp(-s.v, 0)[0] < mp(-a.v, 0)[0] ? s : a), q = mp(-s0.v - Bs / 2, (s0.z + zG) / 2); T([q[0] - 1.5, q[1]], 'asse piatt. inf.', 1.8, 'BARICENTRO', 'right'); }
+      line.forEach(s => { const q = mp(-s.v, s.z); poly([q, [q[0] - 1.2, q[1] + 1.8], [q[0] + 1.2, q[1] + 1.8]], [0, 0, 0], 'APPOGGI'); T([q[0] + Bs / 2 * k2 + 0.8, q[1] + 2], s.dz, 2.0, 'QUOTE'); LB([q[0], g0[1] - 4.4], 'A' + s.n, 2.6); });
       const ys = g0[1] - 9, xsA = line.map(s => ({u: -s.v, x: mp(-s.v, 0)[0]}));
       if (xsA.length > 1) chain(xsA, ys, null);
-      T([R[0] + 2, R[1] + R[3] - 9], 'fila: ' + d.sec.label, 2.0, 'ASSI'); }
+      T([R[0] + 2, R[1] + R[3] - 13], 'fila: ' + d.sec.label, 2.0, 'ASSI');
+      // note
+      let y = RSd[1] - 6; T([R[0] + 2, y], 'NOTE', NOTE_S); P[P.length - 1].bold = true; y -= 5;
+      ['1. I blocchi d\'appoggio sono posti in asse alla piattabanda inferiore di ogni trave.',
+       '2. Prima dello sgancio dalla gru dei conci delle travi laterali, si prevede il montaggio dei traversi tra la trave centrale e la trave laterale, in modo da impedire il ribaltamento della trave laterale.']
+        .forEach(t => { wrap(t, NOTE_S, R[2] - 6).forEach(l => { T([R[0] + 2, y], l, NOTE_S); y -= 4.2; }); y -= 1.4; }); }
 
-    // ---- tabella degli appoggi
-    { const x0 = RT[0] + 2, top = RT[1] + RT[3], cols = [['App.', 16], ['Concio', 30], ['Trave', 16], ['Prog. mm', 26], ['Reaz. t', 22], ['Quota rel. m', 28], ['X m', 46], ['Y m', 46], ['Z m', 34], ['Note', 128]];
-      const W = cols.reduce((a, c) => a + c[1], 0);
-      T([x0, top - 4.5], 'APPOGGI', 2.8); T([x0 + 22, top - 4.5], '– coordinate nel sistema del modello, quote all\'intradosso della piattabanda inferiore', 2.1);
-      const y0 = top - 8.5, ts = rowH > 4 ? 2.3 : rowH > 3.5 ? 2.0 : 1.75;
-      let x = x0; cols.forEach((c, j) => { const r = j >= 3 && j <= 8; T([r ? x + c[1] - 3 : x + (j === 9 ? 3 : 1.2), y0 - rowH / 2 - 0.3], c[0], ts, 'TESTI', r ? 'right' : 'left'); P[P.length - 1].bold = true; x += c[1]; });
-      Ln([x0, y0 - rowH - 0.4], [x0 + W, y0 - rowH - 0.4], 'CORNICE', 0.2);
-      const f3 = v => nf(v, 3);
-      d.sups.forEach((s, i) => { const y = y0 - rowH * (i + 1.5) - 0.6, cells = ['A' + s.n, d.conci[s.k].name, s.g, mm(s.u - U0), isFinite(s.R) ? nf(s.R, 1) : '–', s.dz, isFinite(s.X) ? f3(s.X) : '–', isFinite(s.Y) ? f3(s.Y) : '–', isFinite(s.Z) ? f3(s.Z) : '–', s.note || ''];
-        let xx = x0; cells.forEach((t, j) => { const c = cols[j], r = j >= 3 && j <= 8; T([r ? xx + c[1] - 3 : xx + (j === 9 ? 3 : 1.2), y], t, ts, s.note && j === 9 ? 'BARICENTRO' : 'TESTI', r ? 'right' : 'left'); if (j === 0 || j === 4) P[P.length - 1].bold = true; xx += c[1]; });
-        if (i < d.sups.length - 1 && d.sups[i + 1].k !== s.k) Ln([x0, y - rowH / 2], [x0 + W, y - rowH / 2], 'CORNICE', 0.1); }); }
+    // ---- tabella degli appoggi: su due colonne, coordinate nel sistema locale
+    { const top = RT[1] + RT[3], cols = [['App.', 14, 'l'], ['Concio', 32, 'l'], ['Trave', 18, 'l'], ['Quota rel. m (z)', 42, 'r'], ['x loc. m', 40, 'r'], ['y loc. m', 40, 'r']];
+      const W = cols.reduce((a, c) => a + c[1], 0), f3 = v => isFinite(v) ? nf(v, 3) : '–';
+      T([RT[0] + 2, top - 4.5], 'APPOGGI', 2.8);
+      const y0 = top - 8.5, halves = [d.sups.slice(0, nH), d.sups.slice(nH)];
+      halves.forEach((rows, h) => { const x0 = RT[0] + 2 + h * 198;
+        let x = x0; cols.forEach(c => { T([c[2] === 'r' ? x + c[1] - 2 : x + 1.2, y0 - rowH / 2 - 0.3], c[0], ts, 'TESTI', c[2] === 'r' ? 'right' : 'left'); P[P.length - 1].bold = true; x += c[1]; });
+        Ln([x0, y0 - rowH - 0.4], [x0 + W, y0 - rowH - 0.4], 'CORNICE', 0.2);
+        rows.forEach((s, i) => { const y = y0 - rowH * (i + 1.5) - 0.6, cells = ['A' + s.n, d.conci[s.k].name, s.g, s.dz, f3(s.xl), f3(s.yl)];
+          let xx = x0; cells.forEach((t, j) => { const c = cols[j]; T([c[2] === 'r' ? xx + c[1] - 2 : xx + 1.2, y], t, ts, 'TESTI', c[2] === 'r' ? 'right' : 'left'); if (j === 0) P[P.length - 1].bold = true; xx += c[1]; });
+          if (i < rows.length - 1 && rows[i + 1].k !== s.k) Ln([x0, y - rowH / 2], [x0 + W, y - rowH / 2], 'CORNICE', 0.1); }); });
+      Ln([RT[0] + 199, y0 + 2], [RT[0] + 199, y0 - rowH * (nH + 1) - 1], 'CORNICE', 0.15);
+      const yTo = d.loc && d.loc.yTo ? ` verso ${d.loc.yTo}` : '', nm = d.loc ? d.loc.name : 'T2';
+      let y = RT[1] + 10;
+      [`– x, y nel sistema locale (origine P1, asse x da P1 a P2, y ortogonale${yTo}), P1 e P2 centri delle estremità della piattabanda superiore di ${nm}; quote all'intradosso della piattabanda inferiore.`,
+       '– Il piano di riferimento di montaggio del concio è impostato alla quota 0,00 relativa al punto più basso del macroconcio. Se prevista la traslazione del macroconcio con carrellone, tutte le quote relative (z) devono essere aumentate del margine necessario per poter inserire il carrellone.']
+        .forEach(t => { wrap(t, NOTE_S, 388).forEach(l => { T([RT[0] + 2, y], l, NOTE_S); y -= 4.2; }); }); }
 
-    // ---- riepilogo
-    { const r = RR, x0 = r[0] + 2; let y = r[1] + r[3] - 4.5;
-      T([x0, y], 'CONCI E APPOGGI', 2.8); y -= 7;
-      d.conci.forEach((c, kk) => { P.push({t: 'poly', pts: [[x0, y - 1.2], [x0 + 4, y - 1.2], [x0 + 4, y + 2.2], [x0, y + 2.2]], fill: FILL[kk % FILL.length], layer: 'CONCI'});
-        T([x0 + 6, y], c.name, 2.4); T([x0 + 40, y], `L ${nf(c.u1 - c.u0, 2)} m`, 2.4); T([x0 + 70, y], `ca. ${nf(c.W, 1)} t`, 2.4); y -= 5.2; });
-      y -= 1.5; const Rs = sups.filter(s => isFinite(s.R)).map(s => s.R), zs = sups.map(s => s.z);
-      const Wt = d.W || d.conci.reduce((a, c) => a + c.W, 0);
-      T([x0, y], `Peso ${nf(Wt, 2)} t · ${sups.length} appoggi`, 2.6); P[P.length - 1].bold = true; y -= 5.5;
-      T([x0, y], `Reazione max ${nf(Math.max(...Rs), 1)} t · min ${nf(Math.min(...Rs), 1)} t`, 2.4); y -= 5;
-      T([x0, y], `Dislivello max fra le selle ${nf(Math.max(...zs) - Math.min(...zs), 3)} m`, 2.4); y -= 5;
-      T([x0, y], `Selle ${mm(Ls)} × ${mm(Bs)} mm · travi ${d.girders.map(g => g.name).sort().join(', ')}`, 2.4); }
-
-    // ---- note e cartiglio
-    T([14, 44], `Peso ${nf(d.W || d.conci.reduce((a, c) => a + c.W, 0), 2)} t · ${sups.length} appoggi su ${d.girders.length} travi · prospetto della trave ${d.pros.name}, lo schema vale anche per le altre travi.`, 1.7);
-    T([14, 40.6], 'Quote all\'intradosso della piattabanda inferiore, in asse all\'anima: la più bassa è ±0,000, le altre a salire (m). ' + (d.macro ? 'Reazioni con il macroconcio rigido' : 'Reazioni con concio rigido') + ' su appoggi di uguale rigidezza. Valori indicativi da verificare.', 1.7);
+    // ---- cartiglio
     cartWSC(P, `Appoggi provvisori a terra - ${d.name}`);
     // le campiture vanno sotto le linee
     const fills = P.filter(p => p.t === 'poly' && p.layer === 'CONCI'), grey = P.filter(p => p.t === 'poly' && p.layer === 'APPOGGI' && p.fill !== undefined && p.fill[0] > 100), rest = P.filter(p => !fills.includes(p) && !grey.includes(p));
@@ -2370,6 +2427,6 @@
     return {prism, tube, box, lug, oct};
   }
 
-  const API = {genLift, setSheet, CLIENT_LOGOS, supportSetupMacro, placeSupportsMacro, supportSetup, girderProfile, computeSupports, supportModel, placeSupports, supportReactions, buildSupportSheet, buildLugLayout, buildLugShop, lugCheck, STEELS, LUG_GEO_DEFAULT, silhouette, insertIntoIfc, buildLugSheet, lugIfc, liftModel, placeLugs, slingForces, IFC, toDxfMulti, initIfc, openIfc, meshOf, leaves, volCentroid, bboxOf, buildSheet, toPdf, toDxf, featureEdges, hiddenLine};
+  const API = {genLift, setSheet, CLIENT_LOGOS, supportSetupMacro, supportLocal, localToGeo, placeSupportsMacro, supportSetup, girderProfile, computeSupports, supportModel, placeSupports, supportReactions, buildSupportSheet, buildLugLayout, buildLugShop, lugCheck, STEELS, LUG_GEO_DEFAULT, silhouette, insertIntoIfc, buildLugSheet, lugIfc, liftModel, placeLugs, slingForces, IFC, toDxfMulti, initIfc, openIfc, meshOf, leaves, volCentroid, bboxOf, buildSheet, toPdf, toDxf, featureEdges, hiddenLine};
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.PBDraw = API;
 })(typeof window !== 'undefined' ? window : globalThis);
