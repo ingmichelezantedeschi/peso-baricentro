@@ -67,6 +67,12 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+PIATTABANDA INFERIORE IN PENDENZA (versione 61)
+- La v60 non trovava il piatto della piattabanda quando è lungo e in pendenza (quota minima del piatto diversa da quella
+  della fila) e lo misurava solo sulla parte più bassa se inclinato in senso trasversale: ora il piatto si riconosce
+  dalla quota al taglio e la larghezza si misura sull'intero taglio del piatto.
+- Contatto del blocco: verificato rispetto al piano della piattabanda (pendenze longitudinale e trasversale).
+
 ASSE DELLA PIATTABANDA INFERIORE (versione 60)
 - L'asse della piattabanda inferiore si misura sul piatto vero, un elemento alla volta: i fazzoletti dei controventi
   saldati a filo della piattabanda non vengono più presi come parte di essa (spostavano il blocco verso l'interno).

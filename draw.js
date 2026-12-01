@@ -1032,11 +1032,13 @@
      */
     function trueFlange(u, run, web) {
       let best = null;
-      els.forEach(e => { if (e.small || e.u1 - e.u0 < 1.5 || e.u0 > u - 0.02 || e.u1 < u + 0.02 || Math.abs(e.z0 - run.z) > 0.03) return;
+      // il piatto è lungo e in pendenza: la sua quota minima non è quella della fila, si controlla al taglio
+      els.forEach(e => { if (e.small || e.u1 - e.u0 < 1.5 || e.u0 > u - 0.02 || e.u1 < u + 0.02 || e.z0 > run.z + 0.06 || e.z1 < run.z - 0.06) return;
         if (e.v0 > run.v + run.w / 2 + 0.05 || e.v1 < run.v - run.w / 2 - 0.05) return;
         const pts = cutU(e, u); if (pts.length < 2) return; let zmin = Infinity; pts.forEach(q => { if (q[1] < zmin) zmin = q[1]; });
-        let lo = Infinity, hi = -Infinity; pts.forEach(q => { if (q[1] < zmin + 0.01) { if (q[0] < lo) lo = q[0]; if (q[0] > hi) hi = q[0]; } });
-        const w = hi - lo; if (!(w >= 0.15 && w <= 1.6) || Math.abs(zmin - run.z) > 0.03) return;
+        // larghezza dal taglio intero del piatto (sottile): vale anche con la piattabanda inclinata in senso trasversale
+        let lo = Infinity, hi = -Infinity, zmax = -Infinity; pts.forEach(q => { if (q[0] < lo) lo = q[0]; if (q[0] > hi) hi = q[0]; if (q[1] > zmax) zmax = q[1]; });
+        const w = hi - lo; if (!(w >= 0.15 && w <= 1.6) || zmax - zmin > 0.15 + 0.12 * w || Math.abs(zmin - run.z) > 0.06) return;
         const c = (lo + hi) / 2, sc = (e.u1 - e.u0) - 2 * Math.abs(c - web); // il piatto più lungo, vicino all'anima
         if (!best || sc > best.sc) best = {v: c, w, sc}; });
       return best;
@@ -1056,11 +1058,17 @@
       let b = bottomAt(gi, u);
       if (b.missing) for (const du of [0.1, -0.1, 0.2, -0.2]) { const q = bottomAt(gi, u + du); if (!q.missing) { b = q; break; } }
       const v = b.missing ? b.web : b.v;
+      // piano dell'intradosso della piattabanda nell'intorno (pendenze longitudinale e trasversale)
+      const zAt = (uu, vv) => { const x = Math.round(gu(uu)), y = Math.round(gv(vv)); return x < 0 || y < 0 || x >= NU || y >= NV ? NaN : zb[x * NV + y]; };
+      const hw = Math.max(cell, (b.w || 0.4) / 2 - 1.5 * cell), z0c = zAt(u, v);
+      const fin = (a, c) => isFinite(a) && isFinite(c) && Math.abs(a - c) < 0.2;
+      const zvp = zAt(u, v + hw), zvm = zAt(u, v - hw), zup = zAt(u + 0.3, v), zum = zAt(u - 0.3, v);
+      const sv = fin(zvp, zvm) ? (zvp - zvm) / (2 * hw) : 0, su = fin(zup, zum) ? (zup - zum) / 0.6 : 0, zc = isFinite(z0c) ? z0c : b.z;
       let tot = 0, ok = 0;
       for (let du = -Ls / 2; du <= Ls / 2 + 1e-9; du += cell) for (let dv = -Bs / 2; dv <= Bs / 2 + 1e-9; dv += cell) {
         const x = Math.round(gu(u + du)), y = Math.round(gv(v + dv)); tot++;
         if (x < 0 || y < 0 || x >= NU || y >= NV) continue;
-        if (Math.abs(zb[x * NV + y] - b.z) < 0.02) ok++;
+        if (Math.abs(zb[x * NV + y] - (zc + su * du + sv * dv)) < 0.02) ok++;
       }
       // bulloni (teste, dadi) sotto la piattabanda nell'impronta della sella
       let bolts = 0;
