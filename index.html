@@ -242,7 +242,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
     <div class="row"><button class="sm pri" id="supSave">Salva nel gruppo</button><button class="sm" id="supCopy">Copia coordinate</button><button class="sm" id="supCsv">Coordinate CSV</button><button class="sm" id="supReset" title="Torna alla proposta automatica">Annulla spostamenti</button></div>
     <div class="row"><b style="font-size:12px">Tavola appoggi:</b><button class="sm pri" id="supPdf">PDF</button><button class="sm" id="supDxf">DXF</button></div>
     <div id="supFiles" style="display:flex;flex-direction:column;gap:3px"></div>
-    <div class="note">Blocchi d'appoggio su tutte le travi scelte del macroconcio, in asse alla piattabanda inferiore. I conci sono i tratti di trave fra un giunto e l'altro. Ogni concio ha una fila esattamente alla distanza indicata dal giunto; il primo concio ha in più una fila alla stessa distanza dalla sua estremità libera; l'ultimo concio ha la fila a quella distanza dalla sua estremità. ‹ › spostano la fila all'asse di diaframma o irrigidimento precedente o successivo, ⌖ la porta sul punto cliccato nel modello. Coordinate x, y nel sistema locale fra i due punti georeferenziati (origine nel punto iniziale, x verso quello finale). Il DXF è un foglio A3 a 1:100 con ogni finestra (tranne il cartiglio) come blocco in scala e il macroconcio come blocco dentro ogni vista.</div>
+    <div class="note">Blocchi d'appoggio su tutte le travi scelte del macroconcio, in asse alla piattabanda inferiore. I conci sono i tratti di trave fra un giunto e l'altro. Ogni concio ha una fila esattamente alla distanza indicata dal giunto, misurata su ogni trave dal suo giunto (con giunti sfalsati i blocchi delle travi non sono allineati); il primo concio ha in più una fila alla stessa distanza dalla sua estremità libera; l'ultimo concio ha la fila a quella distanza dalla sua estremità; le estremità si misurano sull'asse di ogni trave (centro della testata). ‹ › spostano la fila all'asse di diaframma o irrigidimento precedente o successivo, ⌖ la porta sul punto cliccato nel modello. Coordinate x, y nel sistema locale fra i due punti georeferenziati (origine nel punto iniziale, x verso quello finale). Il DXF è un foglio A3 a 1:100 con ogni finestra (tranne il cartiglio) come blocco in scala e il macroconcio come blocco dentro ogni vista.</div>
     <div class="note">Quota Z = intradosso della piattabanda inferiore. Quota relativa in m dell'intradosso della piattabanda inferiore: la più bassa è +0,000, le altre a salire. Reazioni con il macroconcio rigido su appoggi di uguale rigidezza, dal peso di calcolo del concio (scheda del baricentro). Coordinate nel sistema del modello e in quello del gruppo (origine e rotazione del gruppo). Valori indicativi da verificare.</div>
   </div>
 </section>
@@ -314,7 +314,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
 
 <script src="tcwapi.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="draw.js?v=63"></script>
+<script src="draw.js?v=64"></script>
 <script>
 (async function () {
   const $ = s => document.querySelector(s);
@@ -324,7 +324,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
   const kgt = W => W >= 1000 ? nf(W / 1000, 2) + ' t' : nf(W, 1) + ' kg';
   const setState = (t, busy) => { $('#state').innerHTML = (busy ? '<span class="spin"></span>' : '') + t; };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  const PB_VERSION = '63 (01/12/2026)';
+  const PB_VERSION = '64 (01/12/2026)';
   { const el = document.getElementById('pbVer'); if (el) el.textContent = 'Versione ' + PB_VERSION; }
   let tokenWaiter = null;
   let api, cur = null, runId = 0, timer = null, pickMode = null, hlCog = null, showIcons = true, store, SUP = null, GL = null;
@@ -1455,7 +1455,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
       const sh = PBDraw.buildSupportSheet({meshes: st.meshes, toUV: st.lm.toUV, conci: st.conci.map(c => ({...c, zb: st.sm.bottomAt(pros.i, c.ucog).z})), sups: pts,
         girders: ord.filter(o => sel.includes(o.i)).map(o => ({gi: o.i, name: names[o.i], v: st.lm.girderAt(o.i, 0).v})), pros: {gi: pros.i, name: names[pros.i]},
         prof: st.conci.map(c => PBDraw.girderProfile(st.lm, st.sm, pros.i, c.u0, c.u1)), Ls: cfg.Ls, Bs: cfg.Bs, Hs: cfg.Hs, macro: !!st.macro, W: st.W, dJ: cfg.dJ, loc: SUP.loc,
-        sec: {u: pts.find(p => p.k + ':' + p.side === line.key).u, label: line.label}, name: SUP.c ? SUP.c.name : g.name, project: proj.name || ''});
+        sec: {u: pts.find(p => p.k + ':' + p.side === line.key).u, label: line.label, key: line.key}, pcuts: st.gcuts ? st.gcuts[pros.i] : null, name: SUP.c ? SUP.c.name : g.name, project: proj.name || ''});
       const fn = safe(SUP.c ? SUP.c.name : g.name) + '_appoggi_a_terra';
       if (kind === 'pdf') { const doc = new window.jspdf.jsPDF({orientation: 'landscape', unit: 'mm', format: 'a3'}); PBDraw.toPdf(doc, sh.prims, false); saveFileTo('#supFiles', fn + '.pdf', doc.output('blob')); }
       else saveFileTo('#supFiles', fn + '.dxf', new Blob([PBDraw.toDxf(sh.prims, sh.scale)], {type: 'application/dxf'}));

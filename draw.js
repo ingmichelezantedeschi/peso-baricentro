@@ -1657,6 +1657,14 @@
     ends.forEach(u => { const l = J[J.length - 1]; if (l && u - l.max < 0.8) { l.max = u; l.us.push(u); } else J.push({max: u, us: [u]}); });
     const joints = J.map(j => j.us.reduce((a, b) => a + b, 0) / j.us.length);
     const cuts = [U0, ...joints, U1], conci = [];
+    // giunti ed estremità di ogni trave (i giunti delle travi possono essere sfalsati, le testate oblique):
+    // giunti dai suoi pezzi, estremità sul suo asse (centro della testata)
+    const gcuts = lm.girders.map((_, gi) => { const e = []; segs.filter(s => s.gi === gi).forEach(s => [s.u0, s.u1].forEach(u => { if (u > U0 + 1 && u < U1 - 1) e.push(u); }));
+      e.sort((a, b) => a - b); const G = []; e.forEach(u => { const l = G[G.length - 1]; if (l && u - l.max < 0.8) { l.max = u; l.us.push(u); } else G.push({max: u, us: [u]}); });
+      const gj = G.map(x => x.us.reduce((a, b) => a + b, 0) / x.us.length);
+      const jj = joints.map(j => { const n = gj.reduce((b, x) => b == null || Math.abs(x - j) < Math.abs(b - j) ? x : b, null); return n != null && Math.abs(n - j) < 1.5 ? n : j; });
+      let a = U0, b = U1; try { a = girderEnd(lm, gi, -1).u; b = girderEnd(lm, gi, 1).u; } catch (err) {}
+      return [a, ...jj, b]; });
     for (let k = 0; k < cuts.length - 1; k++) {
       const u0 = cuts[k], u1 = cuts[k + 1]; let V = 0; const C = [0, 0, 0];
       meshes.forEach((m, i) => { if (els[i].small) return; const vc = volCentroid(m); const uv = lm.toUV(vc.c[0], vc.c[1]); if (uv[0] < u0 || uv[0] >= u1) return; V += vc.V; for (let d = 0; d < 3; d++) C[d] += vc.V * vc.c[d]; });
@@ -1666,14 +1674,14 @@
     }
     const Vt = conci.reduce((a, c) => a + c.V, 0) || 1; conci.forEach(c => { c.W = W * c.V / Vt; });
     const cu = lm.toUV(cogR[0], cogR[1]);
-    return {macro: true, R0, meshes, lm, sm, conci, W, ucog: cu[0], vcog: cu[1], joints};
+    return {macro: true, R0, meshes, lm, sm, conci, W, ucog: cu[0], vcog: cu[1], joints, gcuts};
   }
   /**
    * File di appoggi del macroconcio (rev: si parte dall'altra estremità):
    * concio 1: a dJ prima del giunto e una fila simmetrica rispetto al suo baricentro; conci intermedi: a dJ prima del giunto successivo;
    * ultimo concio: a dEnd dall'estremità. Ogni fila sull'asse di diaframma/irrigidimento più adatto.
    */
-  function placeSupportsMacro(lm, sm, conci, cfg) {
+  function placeSupportsMacro(lm, sm, conci, cfg, gcuts) {
     const gs = cfg.girders, dJ = cfg.dJ != null ? cfg.dJ : 1.5, dEnd = cfg.free > 0 ? cfg.free : (cfg.dJ != null ? cfg.dJ : 1.5), dStart = cfg.free > 0 ? cfg.free : dEnd, Ls = cfg.Ls || 0.8, Bs = cfg.Bs || 0.8, rev = !!cfg.rev, out = [];
     const S = rev ? -1 : 1, n = conci.length;
     const ord = rev ? [...conci].reverse() : conci;              // ordine di lavoro: dal concio 1
@@ -1683,22 +1691,58 @@
     const inC = (c, u) => u > Math.min(c.u0, c.u1) + 0.2 && u < Math.max(c.u0, c.u1) - 0.2;
     // fila esattamente alla distanza data dal giunto (o dall'estremità): regola di cantiere, senza agganciarsi agli irrigidimenti
     const snap = t => t;
-    const rows = []; // {k (indice reale del concio), side, t, u}
+    const rows = []; // {k (indice reale del concio), side, t, u, tg: posizione su ogni trave}
+    // ogni trave dai SUOI giunti e dalle SUE estremità (sull'asse): gcuts[gi][k] = inizio del concio k, gcuts[gi][k + 1] = fine
+    const gc = gi => (gcuts && gcuts[gi]) || [conci[0].u0, ...conci.slice(1).map(c => c.u0), conci[n - 1].u1];
+    const gLo = (gi, c) => rev ? gc(gi)[c.k + 1] : gc(gi)[c.k], gHi = (gi, c) => rev ? gc(gi)[c.k] : gc(gi)[c.k + 1];
+    const tg = f => Object.fromEntries(gs.map(gi => [gi, f(gi)]));
     ord.forEach((c, j) => {
       const last = j === n - 1, first = j === 0;
-      if (!last) { const t = hi(c) - S * dJ; rows.push({k: c.k, side: 0, t, u: snap(t, c), role: 'giunto'}); }
-      else { const t = hi(c) - S * dEnd; rows.push({k: c.k, side: 0, t, u: snap(t, c), role: 'estremità finale'}); }
-      if (first) { const t = lo(c) + S * dStart; rows.push({k: c.k, side: 1, t, u: snap(t, c), role: 'estremità iniziale'}); }
+      if (!last) { const t = hi(c) - S * dJ; rows.push({k: c.k, side: 0, t, u: snap(t, c), tg: tg(gi => gHi(gi, c) - S * dJ), role: 'giunto'}); }
+      else { const t = hi(c) - S * dEnd; rows.push({k: c.k, side: 0, t, u: snap(t, c), tg: tg(gi => gHi(gi, c) - S * dEnd), role: 'estremità finale'}); }
+      if (first) { const t = lo(c) + S * dStart; rows.push({k: c.k, side: 1, t, u: snap(t, c), tg: tg(gi => gLo(gi, c) + S * dStart), role: 'estremità iniziale'}); }
     });
     rows.sort((a, b) => S * (a.u - b.u));
     rows.forEach(r => { const key = r.k + ':' + r.side; if (cfg.custom && cfg.custom[key] != null) { r.u = cfg.custom[key]; r.moved = true; } });
     rows.forEach(r => gs.forEach(gi => {
-      const u = r.u, st = stAll(gi).filter(x => inC(conci[r.k], x));
+      const u = r.moved ? r.u : r.tg[gi], st = stAll(gi).filter(x => inC(conci[r.k], x));
       const p = sm.pointBelow(gi, u, Ls, Bs); p.near = st.length ? Math.min(...st.map(s => Math.abs(s - u))) : null;
       out.push({...p, k: r.k, side: r.side, target: r.t, moved: !!r.moved, role: r.role}); }));
     return out;
   }
 
+  /** estremità della trave gi sul suo asse (centro della testata della piattabanda superiore); dir +1: estremità con u maggiore */
+  function girderEnd(lm, gi, dir) { const els = lm._dbg.els;
+    let u = (dir > 0 ? lm.umax : lm.umin) - dir * 1.0, g = lm.girderAt(gi, u); // da dentro la trave (con le testate oblique il bordo del macroconcio è più avanti)
+    for (let i = 0; i < 12 && g.missing; i++) { u -= dir * 0.5; g = lm.girderAt(gi, u); }
+    const z = g.z, faces = [];
+    // facce orizzontali dei pezzi vicini alla piattabanda superiore della trave, in (u, v, z)
+    els.forEach(e => { if (e.small || e.z1 < z - 0.3 || e.z0 > z + 0.3 || e.v0 > g.v + 1.2 || e.v1 < g.v - 1.2) return; const p = e.m.pos, ix = e.m.idx;
+      for (let t = 0; t < ix.length; t += 3) { const q = [0, 1, 2].map(j => { const i = ix[t + j] * 3; const w = lm.toUV(p[i], p[i + 1]); return [w[0], w[1], p[i + 2]]; });
+        const e1 = [q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]], e2 = [q[2][0] - q[0][0], q[2][1] - q[0][1], q[2][2] - q[0][2]];
+        const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], nl = Math.hypot(...n);
+        if (nl && Math.abs(n[2]) / nl >= 0.9) faces.push(q); } });
+    // intersezione delle facce con la retta a = val (a = 1: v costante, tratti lungo u; a = 0: u costante, tratti lungo v)
+    const cut = (a, val) => { const out = []; faces.forEach(q => { const hit = [];
+      for (let j = 0; j < 3; j++) { const A = q[j], B = q[(j + 1) % 3]; if ((A[a] - val) * (B[a] - val) <= 0 && A[a] !== B[a]) { const k = (val - A[a]) / (B[a] - A[a]); hit.push([A[1 - a] + (B[1 - a] - A[1 - a]) * k, A[2] + (B[2] - A[2]) * k]); } }
+      if (hit.length < 2) return; hit.sort((x, y) => x[0] - y[0]); out.push(hit); }); return out; };
+    const zOk = (zz, uu) => Math.abs(zz - z) < 0.05 + 0.03 * Math.abs(uu - u);
+    // lungo l'asse (v): da dentro la trave si prosegue sui tratti contigui (fessure fino a 12 cm) fino all'estremità
+    const along = v => { const segs = []; cut(1, v).forEach(h => { const far = dir > 0 ? h[h.length - 1] : h[0]; if (zOk(far[1], far[0])) segs.push([h[0][0], h[h.length - 1][0]]); });
+      segs.sort((a, b) => dir > 0 ? a[0] - b[0] : b[1] - a[1]); let cur = u;
+      segs.forEach(sg => { if (dir > 0 ? (sg[0] <= cur + 0.12 && sg[1] > cur) : (sg[1] >= cur - 0.12 && sg[0] < cur)) cur = dir > 0 ? sg[1] : sg[0]; }); return cur; };
+    // di traverso, poco prima dell'estremità: centro della piattabanda (tratti contigui attorno a v0)
+    const across = (uc, v0) => { const iv = []; cut(0, uc).forEach(h => { if (zOk(h[0][1], uc)) iv.push([h[0][0], h[h.length - 1][0]]); }); if (!iv.length) return null;
+      iv.sort((a, b) => a[0] - b[0]); const M = []; iv.forEach(x => { const l = M[M.length - 1]; if (l && x[0] <= l[1] + 0.02) l[1] = Math.max(l[1], x[1]); else M.push([...x]); });
+      const k = M.find(x => x[0] <= v0 && x[1] >= v0) || M.reduce((b, x) => Math.abs((x[0] + x[1]) / 2 - v0) < Math.abs((b[0] + b[1]) / 2 - v0) ? x : b);
+      const w = k[1] - k[0]; return w > 0.15 && w < 1.8 ? (k[0] + k[1]) / 2 : null; };
+    // asse della trave vicino alla testata: centri di due tagli trasversali a piattabanda intera (a 1,2 e 0,7 m dall'estremità),
+    // prolungato fino alla testata (anche obliqua): il centro della testata è dove l'asse incontra il bordo
+    let v = g.v, ext = along(v);
+    for (let it = 0; it < 4; it++) { const ua = ext - dir * 1.2, ub = ext - dir * 0.7, va = across(ua, v), vb = across(ub, v); if (va == null || vb == null) break;
+      const vax = uu => vb + (vb - va) / (ub - ua) * (uu - ub), vn = vax(ext); if (Math.abs(vn - v) < 0.0005) break; v = vn; ext = along(v); }
+    const xy = lm.fromUV(ext, v); return {u: ext, v, x: xy[0], y: xy[1], z};
+  }
   /**
    * Sistema di riferimento "locale" per il tracciamento a terra: origine P1 = centro dell'estremità della piattabanda superiore
    * della trave centrale all'inizio (nel verso di lavoro), asse x verso P2 = centro dell'estremità opposta, y ortogonale (antiorario).
@@ -1709,26 +1753,7 @@
     const byV = lm.girders.map((g, gi) => ({gi, v: lm.girderAt(gi, 0).v})).sort((a, b) => a.v - b.v);
     const gc = ng % 2 ? byV[(ng - 1) / 2] : byV.slice(ng / 2 - 1, ng / 2 + 1).sort((a, b) => Math.abs(a.v - (st.vcog || 0)) - Math.abs(b.v - (st.vcog || 0)))[0];
     const gi = gc.gi;
-    const end = dir => { // dir +1: estremità con u maggiore
-      let u = dir > 0 ? lm.umax : lm.umin, g = lm.girderAt(gi, u);
-      for (let i = 0; i < 12 && g.missing; i++) { u -= dir * 0.5; g = lm.girderAt(gi, u); }
-      const v = g.v, z = g.z; let ext = null; const segs = [];
-      els.forEach(e => { if (e.small || e.z1 < z - 0.3 || e.z0 > z + 0.3 || e.v0 > v + 0.01 || e.v1 < v - 0.01) return; const p = e.m.pos, ix = e.m.idx;
-        for (let t = 0; t < ix.length; t += 3) { const q = [0, 1, 2].map(j => { const i = ix[t + j] * 3; const w = lm.toUV(p[i], p[i + 1]); return [w[0], w[1], p[i + 2]]; });
-          const e1 = [q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]], e2 = [q[2][0] - q[0][0], q[2][1] - q[0][1], q[2][2] - q[0][2]];
-          const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], nl = Math.hypot(...n);
-          if (!nl || Math.abs(n[2]) / nl < 0.9) continue;             // facce orizzontali (u, v destrorso: il verso della normale si controlla con la quota)
-          const hit = [];
-          for (let j = 0; j < 3; j++) { const a = q[j], b = q[(j + 1) % 3]; if ((a[1] - v) * (b[1] - v) <= 0 && a[1] !== b[1]) { const k = (v - a[1]) / (b[1] - a[1]); hit.push([a[0] + (b[0] - a[0]) * k, a[2] + (b[2] - a[2]) * k]); } }
-          if (hit.length < 2) continue; hit.sort((x, y) => x[0] - y[0]);
-          const far = dir > 0 ? hit[hit.length - 1] : hit[0];
-          if (Math.abs(far[1] - z) < 0.05 + 0.03 * Math.abs(far[0] - u)) segs.push([hit[0][0], hit[hit.length - 1][0], far[1]]); } });
-      // si parte da dentro la trave e si prosegue sui tratti contigui (fessure fino a 12 cm) fino all'estremità
-      const top = segs; // faccia superiore e inferiore della piattabanda finiscono alla stessa progressiva
-      top.sort((a, b) => dir > 0 ? a[0] - b[0] : b[1] - a[1]); let cur = u;
-      top.forEach(s => { if (dir > 0 ? (s[0] <= cur + 0.12 && s[1] > cur) : (s[1] >= cur - 0.12 && s[0] < cur)) cur = dir > 0 ? s[1] : s[0]; });
-      ext = cur; const xy = lm.fromUV(ext, v); return {u: ext, v, x: xy[0], y: xy[1], z};
-    };
+    const end = dir => girderEnd(lm, gi, dir);
     const a = end(cfg.rev ? 1 : -1), b = end(cfg.rev ? -1 : 1);
     const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, ex = [(b.x - a.x) / L, (b.y - a.y) / L], ey = [-ex[1], ex[0]];
     const loc = (x, y) => [(x - a.x) * ex[0] + (y - a.y) * ex[1], (x - a.x) * ey[0] + (y - a.y) * ey[1]];
@@ -1751,7 +1776,7 @@
    * cfg: {girders, dJ, free, Ls, Bs, custom, names: {gi: 'T1'}}
    */
   function computeSupports(st, cfg) {
-    const {lm, sm, conci, R0} = st, pts = st.macro ? placeSupportsMacro(lm, sm, conci, cfg) : placeSupports(lm, sm, conci, cfg);
+    const {lm, sm, conci, R0} = st, pts = st.macro ? placeSupportsMacro(lm, sm, conci, cfg, st.gcuts) : placeSupports(lm, sm, conci, cfg);
     const warn = [];
     if (st.macro) { // il macroconcio è un corpo rigido su tutti gli appoggi
       const r = supportReactions(pts, st.W, st.ucog, st.vcog); pts.forEach((p, i) => { p.R = r.R[i]; });
@@ -1894,7 +1919,9 @@
     dropShort(HE.segs, 0.15, 0.01).forEach(sg => { Ln([X(sg[0]), Y(sg[1])], [X(sg[2]), Y(sg[3])], 'CONTORNI', 0.22); P[P.length - 1].sub = 'MACROCONCIO_PROSPETTO'; });
     Ln([xL - 8, Y(zG)], [xR + 8, Y(zG)], 'CONTORNI', 0.4); T([xL - 9, Y(zG) + 1], 'piano di appoggio', 1.8, 'ASSI', 'right');
     // conci: nome, giunti, baricentri (senza quote)
-    const joints = []; for (let i = 1; i < d.conci.length; i++) joints.push((d.conci[i - 1].u1 + d.conci[i].u0) / 2);
+    // giunti ed estremità della trave del prospetto (i suoi, non quelli medi del macroconcio)
+    const pc = d.pcuts && d.pcuts.length === d.conci.length + 1 ? d.pcuts : [d.conci[0].u0, ...d.conci.slice(1).map(c => c.u0), d.conci[d.conci.length - 1].u1];
+    const joints = pc.slice(1, -1);
     d.conci.forEach((c, kk) => {
       const xm = X((c.u0 + c.u1) / 2), hw = Math.min(16, (X(c.u1) - X(c.u0)) / 2 - 0.5); P.push({t: 'poly', pts: [[xm - hw, yLab - 2.2], [xm + hw, yLab - 2.2], [xm + hw, yLab + 2.8], [xm - hw, yLab + 2.8]], fill: FILL[kk % FILL.length], layer: 'CONCI'});
       T([xm, yLab], hw > 9 ? c.name : c.name.replace('Concio ', 'C'), 2.1, 'TESTI', 'center'); P[P.length - 1].bold = true;
@@ -1905,7 +1932,7 @@
     joints.forEach(u => dashed([X(u), yTopCh + 1], [X(u), Y(zG) - 2], 'ASSI', 0.2));
     // in basso: distanza di ogni blocco dalla fine del suo sotto-concio
     const yBotCh = Y(zG) - 10.5;
-    sp.forEach(s => { const x = X(s.u), y = Y(s.z), c = d.conci[s.k], ue = Math.abs(s.u - c.u0) < Math.abs(s.u - c.u1) ? c.u0 : c.u1;
+    sp.forEach(s => { const x = X(s.u), y = Y(s.z), ue = pc.reduce((b, e) => Math.abs(e - s.u) < Math.abs(b - s.u) ? e : b, pc[0]);
       poly([[x, y], [x - 1.3, y + 2], [x + 1.3, y + 2]], [0, 0, 0], 'APPOGGI'); T([x + Ls / 2 * k + 0.8, y - 2.8], s.dz, 2.0, 'QUOTE'); LB([x, Y(zG) - 4.6], 'A' + s.n, 2.6);
       const xe = X(ue); [x, xe].forEach(xx => Ln([xx, Y(zG)], [xx, yBotCh - 1], 'QUOTE', 0.1)); hd(Math.min(x, xe), Math.max(x, xe), yBotCh, mm(s.u - ue)); });
     T([xL + 4, yBotCh - 7], `Blocchi d'appoggio a ${mm(d.dJ != null ? d.dJ : 1.5)} mm dalla fine del sotto-concio (regola generale)`, 2.0, 'TESTI');
@@ -1953,7 +1980,7 @@
       const edges = beyond.map(m => contourEdges(edgeNormals(m), norm(view.f)).filter(e => !(onClip([e[0], e[1], e[2]]) && onClip([e[3], e[4], e[5]]))));
       const cm = {pos: new Float64Array(cuts.flat(2)), idx: new Uint32Array(0)};
       const hs = hiddenLine(beyond.concat([cm]), edges, view, 1400), segs = dropShort(hs.segs, 0.05, 0.004);
-      const line = sups.filter(s => Math.abs(s.u - d.sec.u) < 0.35);
+      const line = d.sec.key ? sups.filter(s => s.k + ':' + s.side === d.sec.key) : sups.filter(s => Math.abs(s.u - d.sec.u) < 0.35); // la fila, anche se sfalsata fra le travi
       const u0 = Math.min(hs.umin, ...line.map(s => -s.v - Bs)), u1 = Math.max(hs.umax, ...line.map(s => -s.v + Bs)), v0 = zG, v1 = hs.vmax;
       const S2 = Math.max(100, pick(Math.max((u1 - u0) / (R[2] - 10), (v1 - v0) / (HS - 30)) * 1000)), k2 = 1000 / S2; // al 100 se ci sta
       const cx = R[0] + R[2] / 2, cy = RSd[1] + 14 + (HS - 30) / 2, mp = (U, V) => [cx + (U - (u0 + u1) / 2) * k2, cy + (V - (v0 + v1) / 2) * k2];

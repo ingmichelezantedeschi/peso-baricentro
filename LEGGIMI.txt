@@ -67,6 +67,16 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+BLOCCHI A 1500 MM DAI GIUNTI DI OGNI TRAVE (versione 64)
+- Prima la fila era unica per concio, a 1500 mm da un giunto "medio" fra le travi e, alle estremità, dallo spigolo più
+  avanzato delle testate oblique. Ora ogni trave ha i suoi giunti (dai suoi pezzi) e le sue estremità, misurate sul suo
+  asse (centro della testata della piattabanda superiore): ogni blocco è a 1500 mm dal giunto o dall'estremità della sua
+  trave. Con giunti sfalsati i blocchi delle travi non sono più allineati.
+- Il centro della testata si trova prolungando l'asse della piattabanda (da due tagli a 1,2 e 0,7 m dall'estremità)
+  fino al bordo: vale anche con testate oblique e travi curve. Lo stesso calcolo dà i punti A e B del sistema locale.
+- Prospetto: quote e linee dei giunti dalla trave disegnata. Sezione A-A: prende la fila anche se sfalsata.
+- Prova: giunti sfalsati di ±25 cm fra le travi, testate oblique di 30 cm, travi curve: tutti i blocchi a 1500 mm ±1 mm.
+
 DXF DEGLI APPOGGI COME IL PDF (versione 63)
 - Retini colorati dei conci nel prospetto (colore AutoCAD più vicino), dentro il blocco del macroconcio.
 - Etichette (A1, A2… e quote altimetriche) con entità coprente (WIPEOUT, cornice spenta) sotto il riquadro;
