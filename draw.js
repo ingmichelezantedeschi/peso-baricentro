@@ -2169,7 +2169,7 @@
     rect(...R.plan, 'CORNICE', 0.18); rect(...R.tab, 'CORNICE', 0.18); secs.forEach(sc => rect(...sc.r, 'CORNICE', 0.18));
     // ---- pianta
     { const r = R.plan, {k2, map, pm} = mapper(HP, EP, r, SP), hpp = pm(hook), cp = pm([0, 0, 0]);
-      HP.segs.forEach(sg => Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', 0.3));
+      HP.segs.forEach(sg => { Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', 0.3); P[P.length - 1].sub = 'MACROCONCIO_PIANTA'; });
       T([r[0] + 2, r[1] + r[3] - 4], 'PIANTA   1:' + SP, 2.8);
       dashed([r[0] + 4, cp[1]], [r[0] + r[2] - 4, cp[1]]); dashed([cp[0], r[1] + 4], [cp[0], r[1] + r[3] - 8]);
       const ext = {top: map(0, HP.vmax)[1], bot: map(0, HP.vmin)[1], left: map(HP.umin, 0)[0], right: map(HP.umax, 0)[0]};
@@ -2194,8 +2194,8 @@
     // ---- sezioni
     secs.forEach(sc => {
       const r = sc.r, S = sc.kind === 'T' ? ST : SL, {k2, map, pm} = mapper(sc.h, sc.e, r, S);
-      sc.h.segs.forEach(sg => Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', 0.25));
-      sc.cut.forEach(sg => Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'TAGLIO', 0.6));
+      sc.h.segs.forEach(sg => { Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', 0.25); P[P.length - 1].sub = `MACROCONCIO_SEZIONE_${sc.n}`; });
+      sc.cut.forEach(sg => { Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'TAGLIO', 0.6); P[P.length - 1].sub = `MACROCONCIO_SEZIONE_${sc.n}`; });
       T([r[0] + 2, r[1] + r[3] - 4], `SEZIONE ${sc.n}-${sc.n}   1:${S}`, 2.8);
       const cp = pm([sc.kind === 'T' ? sc.at : 0, sc.kind === 'T' ? 0 : sc.at, 0]);
       dashed([cp[0], r[1] + 3], [cp[0], r[1] + r[3] - 7]); T([cp[0] + 1, r[1] + 4], 'asse baricentro', 1.7, 'ASSI');
@@ -2231,8 +2231,10 @@
     T([x0, y], `COG a quota ${lvl(zr(0))} m`, 2.17); y -= 5.5;
     T([x0, y], `Golfari a ${[...new Set(lugs.map(l => lvl(zr(l.L[2]))))].join(' / ')} m`, 2.17); y -= 5.5;
     // cartiglio
+    tagViews(P, [{name: 'PIANTA', S: SP, box: R.plan}, ...secs.map(sc => ({name: `SEZIONE_${sc.n}-${sc.n}`, S: sc.kind === 'T' ? ST : SL, box: sc.r})), {name: 'TABELLA', S: 100, box: R.tab}]);
+    P.sheetScale = 100;
     cartWSC(P, `Schema di sollevamento - ${d.name}`, [`Peso ${nf(d.weight, 2)} t · ${lugs.length} golfari · pianta 1:${SP}, sezioni 1:${ST}${nL ? ' / 1:' + SL : ''} · gruppo ${d.group || ''} · COG nel modello  X ${nf(c0[0], 3)}  Y ${nf(c0[1], 3)}  Z ${nf(c0[2], 3)} m`]);
-    return {prims: P, scale: SP};
+    return {prims: P, scale: SP, sheetScale: 100};
   }
 
   // ------------------------------------------------------------------ TAVOLA DI SOLLEVAMENTO (golfari e funi)
@@ -2291,7 +2293,7 @@
       const cu = (e.u0 + e.u1) / 2, cv = (e.v0 + e.v1) / 2, ox = r[0] + r[2] / 2 - 4, oy = r[1] + r[3] / 2 + 2;
       const map = (u, v) => [ox + (u - cu) * k2, oy + (v - cv) * k2];
       const pm = p => { const q = h.prj(p[0], p[1], p[2]); return map(q[0], q[1]); };
-      h.segs.forEach(sg => Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', d.outline ? 0.4 : 0.25));
+      h.segs.forEach(sg => { Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', d.outline ? 0.4 : 0.25); P[P.length - 1].sub = 'MACROCONCIO_' + VN[k]; });
       T([r[0] + 2, r[1] + r[3] - 4], VIEWS[k].title + (d.outline ? ' (sagoma)' : '') + '   1:' + S, 2.8);
       const cp = pm([0, 0, 0]), hp = pm(hook);
       // asse baricentro
@@ -2361,6 +2363,7 @@
           T([Math.min(...ls.map(l => pm(l.L)[0]), cp[0]) - 2, y], ls.map(nm).join('-'), 2.1, 'QUOTE', 'right'); });
       }
     }
+    const VN = {front: 'PROSPETTO', plan: 'PIANTA', side: 'SEZIONE'};
     place('front'); place('plan'); place('side');
     // tabella golfari e funi
     const t = R.tab, x0 = t[0] + 2; let y = t[1] + t[3] - 5;
@@ -2376,8 +2379,12 @@
     T([x0, y], `COG a quota ${lvl(zr(0))} m`, 2.5); y -= 5.5;
     T([x0, y], `${multi ? 'Punti di presa' : 'Golfari'} a ${[...new Set(lugs.map(l => lvl(zr(l.L[2]))))].join(' / ')} m`, 2.5); y -= 5.5;
     // cartiglio
+    // DXF: foglio A3 a 1:100, ogni finestra (tranne il cartiglio) è un blocco in mm reali inserito con fattore 100/scala;
+    // dentro le viste il macroconcio è un blocco a sé
+    tagViews(P, [{name: 'PROSPETTO', S, box: R.front}, {name: 'PIANTA', S, box: R.plan}, {name: 'SEZIONE_TRASVERSALE', S, box: R.side}, {name: 'TABELLA', S: 100, box: R.tab}]);
+    P.sheetScale = 100;
     cartWSC(P, `Schema di sollevamento - ${d.name}`, [`${multi ? `Sollevamento con ${HK.length} gru (tandem)` : 'Sollevamento con gru singola'} · peso ${nf(d.weight, 2)} t · ${lugs.length} ${d.pointsLabel || 'golfari'} · scala 1:${S} · gruppo ${d.group || ''} · COG nel modello  X ${nf(c0[0], 3)}  Y ${nf(c0[1], 3)}  Z ${nf(c0[2], 3)} m`]);
-    return {prims: P, scale: S};
+    return {prims: P, scale: S, sheetScale: 100};
   }
 
   // ------------------------------------------------------------------ IFC di funi, golfari, gancio e baricentro

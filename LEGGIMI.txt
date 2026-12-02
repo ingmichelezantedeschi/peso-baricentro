@@ -67,6 +67,13 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
+SCHEMA DI SOLLEVAMENTO (FUNI) IN DXF A BLOCCHI (versione 65)
+Il DXF dello schema di sollevamento (golfari e funi, anche "solo sagoma" e sollevamento con più gru) è
+organizzato come le tavole di posizionamento golfari e degli appoggi: foglio A3 a 1:100, ogni finestra
+(prospetto, pianta, sezioni, tabella) è un blocco PB_VISTA_<nome>_<tavola> in mm reali inserito con fattore
+100/scala; dentro ogni vista il macroconcio è un blocco a sé (PB_MACROCONCIO_PROSPETTO / _PIANTA / _SEZIONE).
+Cartiglio e titoli restano nel foglio. Il PDF non cambia.
+
 BLOCCHI A 1500 MM DAI GIUNTI DI OGNI TRAVE (versione 64)
 - Prima la fila era unica per concio, a 1500 mm da un giunto "medio" fra le travi e, alle estremità, dallo spigolo più
   avanzato delle testate oblique. Ora ogni trave ha i suoi giunti (dai suoi pezzi) e le sue estremità, misurate sul suo
