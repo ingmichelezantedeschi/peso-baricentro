@@ -2313,7 +2313,8 @@
     const HK = (d.hooks || [d.hook]).map(h => toL(h[0], h[1], h[2])), hook = HK[0], multi = HK.length > 1; // più gru: un gancio per gru
     const lugs = d.lugs.map(l => ({...l, L: toL(l.x, l.y, l.z), H: HK[l.hk || 0]}));
     const LONG = new Set(multi ? lugs.map((l, i) => [i, +l.Ls || 0]).sort((a, c) => c[1] - a[1]).slice(0, Math.floor(lugs.length / 2)).map(x => x[0]) : []); // le funi più lunghe (4 su 8)
-    const z0 = zeroLevel(local), zr = z => z - z0; // quote relative al ±0,00
+    const gen = !!d.hooks; // presa con gru su punti scelti
+    const z0 = gen ? Math.min(...local.map(m => { let z = Infinity; for (let i = 2; i < m.pos.length; i += 3) z = Math.min(z, m.pos[i]); return z; })) : zeroLevel(local), zr = z => z - z0; // quote relative al ±0,00 (prese: sotto il pezzo)
     const VIEWS = {front: {f: [0, 1, 0], up: [0, 0, 1], title: 'PROSPETTO'}, plan: {f: [0, 0, -1], up: [0, 1, 0], title: 'PIANTA'}, side: {f: [1, 0, 0], up: [0, 0, 1], title: 'SEZIONE TRASVERSALE'}};
     const H = {}; for (const k in VIEWS) H[k] = d.outline ? (h => ({...h, segs: dropShort(h.segs, 0.4, 0.01)}))(hiddenLine(local, EN.map(en => contourEdges(en, norm(VIEWS[k].f))), VIEWS[k], 1600)) : hiddenLine(local, edges.map((e, i) => e.concat(contourEdges(EN[i], norm(VIEWS[k].f)))), VIEWS[k], 1400);
     // ingombri comprensivi di funi e gancio
@@ -2344,7 +2345,7 @@
       const cu = (e.u0 + e.u1) / 2, cv = (e.v0 + e.v1) / 2, ox = r[0] + r[2] / 2 - 4, oy = r[1] + r[3] / 2 + 2;
       const map = (u, v) => [ox + (u - cu) * k2, oy + (v - cv) * k2];
       const pm = p => { const q = h.prj(p[0], p[1], p[2]); return map(q[0], q[1]); };
-      if (!d.outline && local.length <= 600) { const f = norm(VIEWS[k].f); local.forEach(m => { const q = m.pos, pts = []; const st = Math.max(3, Math.floor(q.length / 3 / 400) * 3);
+      if (!d.outline && local.length <= 4000) { const f = norm(VIEWS[k].f); local.forEach(m => { const q = m.pos, pts = []; const st = Math.max(3, Math.floor(q.length / 3 / (local.length > 600 ? 60 : 400)) * 3);
           for (let i = 0; i < q.length; i += st) { const r2 = h.prj(q[i], q[i + 1], q[i + 2]); pts.push(map(r2[0], r2[1])); }
           const hl = hull2(pts); if (hl.length >= 3) { P.push({t: 'poly', pts: hl, fill: [222, 226, 232], layer: 'RETINI8'}); P[P.length - 1].sub = 'MACROCONCIO_' + VN[k]; } }); }
       h.segs.forEach(sg => { Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', d.outline ? 0.4 : 0.3); P[P.length - 1].sub = 'MACROCONCIO_' + VN[k]; });
@@ -2384,13 +2385,18 @@
         T([xr + 6.5, y0 + 3], '±0,00', 2.4, 'QUOTE');
         const seen = new Set(); lugs.forEach(l => { const lp = pm(l.L), key = Math.round(lp[0] / 6); if (seen.has(key)) return; seen.add(key); const out = lp[0] < pm(l.H)[0] ? -1 : 1; T([lp[0] + out * 3.5, lp[1] + 3.5], lvl(zr(l.L[2])), 2.0, 'QUOTE', out < 0 ? 'right' : 'left'); });
       }
-      cogSym(cp, 2.0); { const tx = `COG = ${nf(d.weight, 1)} t` + (k !== 'plan' ? `  ${lvl(zr(0))}` : ''), al = k === 'side' ? 'right' : 'left', tp = [cp[0] + (al === 'right' ? -3.5 : 3.5), cp[1] - 5.5];
+      cogSym(cp, 2.0); { const tx = gen && k === 'front' ? 'COG' : `COG = ${nf(d.weight, 1)} t` + (k !== 'plan' ? ` · quota ${lvl(zr(0))} m` : ''), al = gen && k === 'front' ? 'center' : k === 'side' ? 'right' : 'left', yTop = map(0, h.vmax)[1], yBot = map(0, h.vmin)[1], tp = gen && k === 'front' ? [cp[0], yTop + 4] : gen && k === 'side' ? [cp[0] - 3, yBot - 6] : [cp[0] + (al === 'right' ? -3.5 : 3.5), cp[1] - 5.5];
         P.push({t: 'tbox', p: tp, txt: tx, s: 2.3 * 1.3, layer: 'BARICENTRO', align: al}); T(tp, tx, 2.3, 'BARICENTRO', al); }
       // quote
       const hd = (xa, xb, y, txt) => dimOf(P, {a: [xa, y], b: [xb, y], d: [xb, y], ang: 0, txt}, () => { Ln([xa, y], [xb, y], 'QUOTE', 0.18); Ln([xa, y - 1.3], [xa, y + 1.3], 'QUOTE', 0.18); Ln([xb, y - 1.3], [xb, y + 1.3], 'QUOTE', 0.18); T([(xa + xb) / 2, y + 1], txt, 2.1, 'QUOTE', 'center'); });
       const vd = (ya, yb, x, txt) => dimOf(P, {a: [x, ya], b: [x, yb], d: [x, yb], ang: 90, txt}, () => { Ln([x, ya], [x, yb], 'QUOTE', 0.18); Ln([x - 1.3, ya], [x + 1.3, ya], 'QUOTE', 0.18); Ln([x - 1.3, yb], [x + 1.3, yb], 'QUOTE', 0.18); T([x + 1.5, (ya + yb) / 2], txt, 2.1, 'QUOTE'); });
       // quote di ogni golfare dal baricentro: una quota per golfare, mai valori accoppiati
-      const vdS = (ya, yb, x, txt, left) => dimOf(P, {a: [x, ya], b: [x, yb], d: [x, yb], ang: 90, txt}, () => { Ln([x, ya], [x, yb], 'QUOTE', 0.18); Ln([x - 1.3, ya], [x + 1.3, ya], 'QUOTE', 0.18); Ln([x - 1.3, yb], [x + 1.3, yb], 'QUOTE', 0.18); T([x + (left ? -1.5 : 1.5), (ya + yb) / 2], txt, 2.3, 'QUOTE', left ? 'right' : 'left'); });
+      const vTxt = []; // testi orizzontali delle quote verticali: non si sovrappongono
+      const vSeen = new Set();
+      const vdH = (ya, yb, x, txt, left) => { const key = [ya, yb, x].map(v => Math.round(v * 5)).join(','); if (vSeen.has(key)) return; vSeen.add(key); Ln([x, ya], [x, yb], 'QUOTE', 0.18); [ya, yb].forEach(y => { Ln([x - 1.3, y - 1.3], [x + 1.3, y + 1.3], 'QUOTE', 0.18); Ln([x - 1.3, y], [x + 1.3, y], 'QUOTE', 0.12); });
+        const q = [x + (left ? -1.8 : 1.8), (ya + yb) / 2 - 1]; while (vTxt.some(o => Math.abs(o[0] - q[0]) < 14 && Math.abs(o[1] - q[1]) < 3.6)) q[1] -= 3.8; vTxt.push(q.slice());
+        T(q, txt, 2.3, 'QUOTE', left ? 'right' : 'left'); };
+      const vdS = (ya, yb, x, txt, left) => gen ? vdH(ya, yb, x, txt, left) : dimOf(P, {a: [x, ya], b: [x, yb], d: [x, yb], ang: 90, txt}, () => { Ln([x, ya], [x, yb], 'QUOTE', 0.18); Ln([x - 1.3, ya], [x + 1.3, ya], 'QUOTE', 0.18); Ln([x - 1.3, yb], [x + 1.3, yb], 'QUOTE', 0.18); T([x + (left ? -1.5 : 1.5), (ya + yb) / 2], txt, 2.3, 'QUOTE', left ? 'right' : 'left'); });
       const hdS = (xa, xb, y, txt) => dimOf(P, {a: [xa, y], b: [xb, y], d: [xb, y], ang: 0, txt}, () => { Ln([xa, y], [xb, y], 'QUOTE', 0.18); Ln([xa, y - 1.3], [xa, y + 1.3], 'QUOTE', 0.18); Ln([xb, y - 1.3], [xb, y + 1.3], 'QUOTE', 0.18); T([(xa + xb) / 2, y + 1.2], txt, 2.3, 'QUOTE', 'center'); });
       const nm = l => 'F' + (lugs.indexOf(l) + 1);
       if (k === 'plan') {
@@ -2416,7 +2422,7 @@
           else ls.forEach(l => { const x = pm(l.L)[0]; hdS(Math.min(x, cp[0]), Math.max(x, cp[0]), y, mm(l.L[0])); });
           if (!multi) T([Math.min(...ls.map(l => pm(l.L)[0]), cp[0]) - 2, y], ls.map(nm).join('-'), 2.1, 'QUOTE', 'right'); });
         HK.forEach((H, j) => { const ls = lugs.filter(l => (l.hk || 0) === j); if (!ls.length) return; const l0 = ls[0], lz = pm(l0.L), hq = pm(H);
-          const xs = ls.map(l => pm(l.L)[0]), outL = !multi || hq[0] < cp[0], x = multi ? (outL ? Math.min(...xs) - 19 : Math.max(...xs) + 19) : hq[0] - 10; vd(lz[1], hq[1], x, mm(H[2] - l0.L[2])); });
+          const xs = ls.map(l => pm(l.L)[0]), outL = !multi || hq[0] < cp[0], x = multi ? (outL ? Math.min(...xs) - 19 : Math.max(...xs) + 19) : hq[0] - 10; if (gen) vdH(lz[1], hq[1], x, mm(H[2] - l0.L[2]), outL); else vd(lz[1], hq[1], x, mm(H[2] - l0.L[2])); });
       }
       if (k === 'side' && !multi) { // una riga per lato del baricentro (con più gru le Y sono già in pianta) (golfari a sinistra / a destra in pianta)
         const sides = [lugs.filter(l => l.L[0] < 0), lugs.filter(l => l.L[0] >= 0)].filter(a => a.length);
@@ -2438,7 +2444,7 @@
     y -= 1; T([x0, y], `Tiro max ${nf(Math.max(...lugs.map(l => l.T)), 1)} t${d.skl && d.skl !== 1 ? ' · SKL ' + nf(d.skl, 2) + ' nelle verifiche' : ''}`, 2.8); P[P.length - 1].bold = true; y -= 6.5;
     if (multi) HK.forEach((H, j) => { const hl = (d.hookLoads || [])[j]; T([x0, y], `Gru ${j + 1}: gancio a quota ${lvl(zr(H[2]))} m${hl != null ? ` · carico ${nf(hl, 1)} t (${nf(hl / d.weight * 100, 0)}%)` : ''}`, 2.5); P[P.length - 1].bold = true; y -= 5.5; });
     else T([x0, y], `Gancio sopra il baricentro, quota ${lvl(zr(hook[2]))} m`, 2.5), y -= 5.5;
-    T([x0, y], `COG a quota ${lvl(zr(0))} m`, 2.5); y -= 5.5;
+    T([x0, y], `COG a quota ${lvl(zr(0))} m` + (gen ? ` · peso ${nf(d.weight, 2)} t` : ''), 2.5); y -= 5.5;
     T([x0, y], `${multi ? 'Punti di presa' : 'Golfari'} a ${[...new Set(lugs.map(l => lvl(zr(l.L[2]))))].join(' / ')} m`, 2.5); y -= 5.5;
     // cartiglio
     // DXF: foglio A3 a 1:100, ogni finestra (tranne il cartiglio) è un blocco in mm reali inserito con fattore 100/scala;
