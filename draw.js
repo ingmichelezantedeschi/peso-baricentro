@@ -207,6 +207,40 @@
    */
   // ------------------------------------------------------------------ CARTIGLIO WSC (dal file CartiglioA3.dxf: 410 × 30 mm sul bordo inferiore del foglio)
   const CLIENT_NAMES = {METALSAN: 'METALSAN', SCL: 'SCL Costruzioni', BATEG: 'BATEG'};
+  // tavole in francese quando il cliente è BATEG: i testi si traducono all'uscita (PDF e DXF)
+  const FR = [
+    ['TITOLO ELABORATO', 'TITRE DU DOCUMENT'], ['MOTIVO EMISSIONE', "OBJET DE L'ÉMISSION"], ['COMMITTENTE', "MAÎTRE D'OUVRAGE"], ['COMMESSA', 'AFFAIRE'], ['CLIENTE', 'CLIENT'],
+    ['VERIFICATO', 'VÉRIFIÉ'], ['APPROVATO', 'APPROUVÉ'], ['ESEGUITO', 'ÉTABLI'], ['ELABORATO', 'DOCUMENT'], ['FASE', 'PHASE'], ['REV.', 'IND.'], ['DATA', 'DATE'],
+    ['Schema di sollevamento', 'Schéma de levage'], ['Posizionamento golfari', 'Positionnement des oreilles de levage'], ['Golfare di sollevamento', 'Oreille de levage'],
+    ['Appoggi provvisori a terra', 'Appuis provisoires au sol'], ['PIANTA DISPOSIZIONE BLOCCHI', 'VUE EN PLAN DISPOSITION DES CALES'], ['Pianta - posizione dei golfari', 'Vue en plan - position des oreilles'],
+    ['SEZIONE TRASVERSALE', 'COUPE TRANSVERSALE'], ['VISTA 3D (non in scala)', 'VUE 3D (sans échelle)'], ['VISTA LATERALE', 'VUE LATÉRALE'], ['DETTAGLIO CIANFRINO', 'DÉTAIL DU CHANFREIN'],
+    ['Dettaglio in pianta', 'Détail en plan'], ['PROSPETTO', 'ÉLÉVATION'], ['PIANTA', 'VUE EN PLAN'], ['SEZIONE', 'COUPE'], ['SCALA', 'ÉCHELLE'],
+    ['PUNTI DI PRESA E FUNI', 'POINTS DE LEVAGE ET ÉLINGUES'], ['GOLFARI E FUNI', 'OREILLES ET ÉLINGUES'], ['Punti di presa a', 'Points de levage à'], ['Golfari a', 'Oreilles à'], ['Punti di presa', 'Points de levage'], ['punti di presa', 'points de levage'],
+    ['Sollevamento con 2 gru (tandem)', 'Levage à 2 grues (tandem)'], ['Sollevamento con gru singola', 'Levage avec une grue'], ['gancio a quota', 'crochet à la cote'],
+    ['Gancio sopra il baricentro, quota', 'Crochet au-dessus du CdG, cote'], ['Gancio gru', 'Crochet grue'], ['Gancio', 'Crochet'], ['gancio', 'crochet'],
+    ['asse baricentro', 'axe du CdG'], ['COG nel modello', 'CdG dans le modèle'], ['COG nel gruppo', 'CdG dans le groupe'], ['COG a quota', 'CdG à la cote'], ['COG', 'CdG'],
+    ['Quote in mm. COG sui volumi reali dei pezzi.', 'Cotes en mm. CdG calculé sur les volumes réels des pièces.'], ['Quote in mm', 'Cotes en mm'],
+    ['Carico t', 'Charge t'], ['Tiro max', 'Effort max'], ['Tiro t', 'Effort t'], ['Fune m', 'Élingue m'], ['Angolo', 'Angle'], ['Grillo', 'Manille'], ['grillo', 'manille'],
+    ['nelle verifiche', 'dans les vérifications'], ['piano di appoggio', "plan d'appui"], ['lato concio precedente', 'côté tronçon précédent'], ['AVANZAMENTO', 'AVANCEMENT'],
+    ['Peso totale', 'Poids total'], ['di cui bulloneria', 'dont boulonnerie'], ['non conteggiata', 'non comptée'], ['Origine gruppo', 'Origine du groupe'],
+    ['Materiale: acciaio', 'Matériau : acier'], ['lamiera sp.', 'tôle ép.'], ['per perno', 'pour axe'], ['Foro', 'Trou'], ['piena penetrazione', 'pleine pénétration'],
+    ['Doppio cianfrino a V (K)', 'Double chanfrein en V (K)'], ['spalla', 'talon'], ['spazio fune', 'espace élingue'], ['saldata a cordoni d\'angolo', "soudée par cordons d'angle"],
+    ['Saldatura', 'Soudure'], ['Verifica', 'Vérification'], ['Blocchi d\'appoggio', "Cales d'appui"], ['dalla fine del sotto-concio', "de l'extrémité du sous-tronçon"], ['regola generale', 'règle générale'],
+    ['Quota rel.', 'Cote rel.'], ['Reaz.', 'Réact.'], ['asse piatt. inf.', 'axe sem. inf.'], ['Appoggi', 'Appuis'], ['APPOGGI', 'APPUIS'], ['Blocchi', 'Cales'], ['blocchi', 'cales'],
+    ['macroconcio', 'macro-tronçon'], ['Concio', 'Tronçon'], ['concio', 'tronçon'], ['Trave', 'Poutre'], ['trave', 'poutre'], ['piattabanda', 'semelle'],
+    ['Golfari', 'Oreilles'], ['golfari', 'oreilles'], ['Golfare', 'Oreille'], ['golfare', 'oreille'], ['MARCA', 'REPÈRE'], ['marca', 'repère'], ['Dettaglio', 'Détail'],
+    ['Sollevamento', 'Levage'], ['Gru', 'Grue'], ['gru', 'grue'], ['Peso', 'Poids'], ['peso', 'poids'], ['scala', 'échelle'], ['gruppo', 'groupe'], ['carico', 'charge'],
+    ['a quota', 'à la cote'], ['quota', 'cote'], ['Data', 'Date'], ['Rev.', 'Ind.'], ['Elab.', 'Doc.'], ['Commessa', 'Affaire'], ['Committente', "Maître d'ouvrage"],
+    ['Redatto', 'Établi'], ['Contr.', 'Vérif.'], ['Appr.', 'Appr.'], ['NOTE', 'NOTES'], ['fila', 'file'], ['sinistra', 'gauche'], ['destra', 'droite'],
+    ['gennaio', 'janvier'], ['febbraio', 'février'], ['marzo', 'mars'], ['aprile', 'avril'], ['maggio', 'mai'], ['giugno', 'juin'], ['luglio', 'juillet'], ['agosto', 'août'],
+    ['settembre', 'septembre'], ['ottobre', 'octobre'], ['novembre', 'novembre'], ['dicembre', 'décembre']];
+  const FR_RX = (() => { const L = []; FR.forEach(([a, b]) => { L.push([a, b]); const A = a.toUpperCase(), B = b.toUpperCase(); if (A !== a) L.push([A, B]); });
+    L.sort((x, y) => y[0].length - x[0].length);
+    const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), W = 'A-Za-zÀ-ÿ';
+    return L.map(([a, b]) => [new RegExp(`(^|[^${W}])${esc(a)}(?![${W}])`, 'g'), b]); })();
+  function trFR(t) { let s = String(t); FR_RX.forEach(([rx, b]) => { s = s.replace(rx, (m, pre) => pre + b); }); return s; }
+  const isFR = () => SHEET.client === 'BATEG' || (SHEET.info && SHEET.info.lang === 'fr');
+  function langPrims(prims) { if (!isFR()) return prims; return Object.assign(prims.map(p => p && typeof p.txt === 'string' && /[A-Za-z]/.test(p.txt) ? {...p, txt: trFR(p.txt)} : p), {styled: prims.styled, sheetScale: prims.sheetScale, blockTag: prims.blockTag}); }
   const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
   /** cartiglio di tutte le tavole; title = titolo dell'elaborato; notes = righe brevi sopra il cartiglio, a sinistra */
   function cartWSC(P, title, notes) {
@@ -468,7 +502,7 @@
   const LW = {FUNI: [214, 0, 147], FUNI2: [128, 0, 170], GOLFARI: [180, 120, 0], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [40, 40, 40], QUOTE: [0, 90, 160], BARICENTRO: [200, 30, 30], ORIGINE: [0, 130, 60], TESTI: [20, 20, 20], CORNICE: [0, 0, 0], SEZIONI: [0, 140, 60], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [120, 120, 120]};
   function toPdf(doc, prims, addPage) {
     if (addPage) doc.addPage('a3', 'landscape');
-    prims = styleSheet(prims);
+    prims = langPrims(styleSheet(prims));
     const Hh = 297, Y = y => Hh - y;
     const setFont = p => { const f = STY.font[p.role || 'quote'] || STY.font.quote; let st = f.pdf; if (p.bold && f.pdf === 'italic') st = 'bolditalic'; else if (p.bold) st = 'bold';
       doc.setFont('helvetica', st); doc.setFontSize(p.s / 0.3528); return f.hs; };
@@ -592,7 +626,7 @@
       return out;
     }
     for (const sh of sheets) {
-      const P = styleSheet(sh.prims), k = sh.sheetScale || sh.prims.sheetScale || sh.S, ox0 = ox;
+      const P = langPrims(styleSheet(sh.prims)), k = sh.sheetScale || sh.prims.sheetScale || sh.S, ox0 = ox;
       TAG = String(sh.tag || sh.prims.blockTag || '').replace(/[<>\/\\":;?*|=,`]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120);
       // viste: blocchi in millimetri reali, inseriti nel foglio con il fattore di scala della vista
       const views = new Map(); P.forEach(p => { if (p.view) { if (!views.has(p.view.name)) views.set(p.view.name, {v: p.view, P: []}); views.get(p.view.name).P.push(p); } });
@@ -2278,6 +2312,7 @@
     const edges = d.outline ? null : local.map(m => featureEdges(m, 25)), EN = local.map(edgeNormals); // contorni: tondi e barre si vedono anche senza spigoli vivi
     const HK = (d.hooks || [d.hook]).map(h => toL(h[0], h[1], h[2])), hook = HK[0], multi = HK.length > 1; // più gru: un gancio per gru
     const lugs = d.lugs.map(l => ({...l, L: toL(l.x, l.y, l.z), H: HK[l.hk || 0]}));
+    const LONG = new Set(multi ? lugs.map((l, i) => [i, +l.Ls || 0]).sort((a, c) => c[1] - a[1]).slice(0, Math.floor(lugs.length / 2)).map(x => x[0]) : []); // le funi più lunghe (4 su 8)
     const z0 = zeroLevel(local), zr = z => z - z0; // quote relative al ±0,00
     const VIEWS = {front: {f: [0, 1, 0], up: [0, 0, 1], title: 'PROSPETTO'}, plan: {f: [0, 0, -1], up: [0, 1, 0], title: 'PIANTA'}, side: {f: [1, 0, 0], up: [0, 0, 1], title: 'SEZIONE TRASVERSALE'}};
     const H = {}; for (const k in VIEWS) H[k] = d.outline ? (h => ({...h, segs: dropShort(h.segs, 0.4, 0.01)}))(hiddenLine(local, EN.map(en => contourEdges(en, norm(VIEWS[k].f))), VIEWS[k], 1600)) : hiddenLine(local, edges.map((e, i) => e.concat(contourEdges(EN[i], norm(VIEWS[k].f)))), VIEWS[k], 1400);
@@ -2286,7 +2321,7 @@
     const E = {front: ext('front'), plan: ext('plan'), side: ext('side')};
     const top = 287, bot = 50;
     const R = {front: [12, top - 125, 270, 125], plan: [12, bot, 270, top - 125 - bot], side: [284, top - 125, 124, 125], tab: [284, bot, 124, top - 125 - bot]};
-    const mU = k => k === 'plan' ? (d.prev ? (multi ? 90 : 50) : multi ? 40 : 30) : multi ? 56 : 30, mV = k => k === 'plan' && multi ? 26 + 10 * Math.max(lugs.filter(l => l.L[1] >= 0).length, lugs.filter(l => l.L[1] < 0).length) : k !== 'plan' && multi ? 46 : 26;
+    const mU = k => k === 'plan' ? (multi ? 40 : 30) : multi ? 56 : 30, mV = k => k === 'plan' && multi ? 26 + 10 * Math.max(lugs.filter(l => l.L[1] >= 0).length, lugs.filter(l => l.L[1] < 0).length) : k !== 'plan' && multi ? 46 : 26;
     const need = k => { const e = E[k], r = R[k]; return Math.max((e.u1 - e.u0) / (r[2] - mU(k)), (e.v1 - e.v0) / (r[3] - mV(k))) * 1000; };
     const S = SCALES.find(s => s >= Math.max(need('front'), need('plan'), need('side'))) || 5000;
     const P = [];
@@ -2320,7 +2355,7 @@
       else { dashed([r[0] + 4, cp[1]], [r[0] + r[2] - 4, cp[1]], 'ASSI'); dashed([cp[0], r[1] + 4], [cp[0], r[1] + r[3] - 8], 'ASSI'); }
       // funi
       const grp = new Map(); // golfari che in questa vista cadono nello stesso punto: etichetta unica
-      const fl = i => multi && i % 2 === 0 ? 'FUNI2' : 'FUNI'; // con più gru F1, F3, F5, F7 in viola
+      const fl = i => LONG.has(i) ? 'FUNI2' : 'FUNI'; // con più gru le funi più lunghe in viola
       lugs.forEach((l, i) => { const lp = pm([l.L[0], l.L[1], l.L[2] + (l.ev != null ? l.ev : 0.16)]), hq = pm(l.H); Ln(lp, hq, fl(i), k === 'plan' ? 1.0 : 0.6);
         let gk = [...grp.keys()].find(kk => Math.hypot(grp.get(kk).lp[0] - lp[0], grp.get(kk).lp[1] - lp[1]) < 4.5); if (gk == null) { gk = grp.size; grp.set(gk, {lp, hp: hq, ids: [], al: []}); } grp.get(gk).ids.push(i + 1); grp.get(gk).al.push(l.alpha); });
       const nRowT = 1, nRowB = 1; // righe di quote sopra/sotto la pianta
@@ -2368,13 +2403,10 @@
         const lf = lugs.filter(l => l.L[0] < 0), rt = lugs.filter(l => l.L[0] >= 0);
         [[lf, ext.left - 7, true], [rt, ext.right + 7, false]].forEach(([ls, x, left]) => ls.forEach(l => { const lp = pm(l.L); Ln(lp, [x + (left ? -1.5 : 1.5), lp[1]], 'QUOTE', 0.12); vdS(Math.min(lp[1], cp[1]), Math.max(lp[1], cp[1]), x, `Y ${mm(l.L[1])}`, left); }));
         Ln([ext.left - 8.5, cp[1]], [ext.right + 8.5, cp[1]], 'QUOTE', 0.12);
-        if (d.prev && d.prev.dir) { // lato del concio precedente: freccia oltre le quote Y e nome
-          const right = d.prev.dir > 0, xa = right ? Math.min(ext.right + 16, r[0] + r[2] - 12) : Math.max(ext.left - 16, r[0] + 12), sg = right ? 1 : -1, ya = cp[1] + 12;
-          P.push({t: 'poly', pts: [[xa + sg * 8, ya], [xa + sg * 3, ya + 2.5], [xa + sg * 3, ya - 2.5]], fill: [200, 30, 30], layer: 'BARICENTRO'});
-          Ln([xa - sg * 2, ya], [xa + sg * 3, ya], 'BARICENTRO', 0.5);
-          T([xa + sg * 8, ya + 4.5], 'lato concio precedente', 2.2, 'BARICENTRO', right ? 'left' : 'right');
-          T([xa + sg * 8, ya - 6.5], d.prev.name, 2.6, 'BARICENTRO', right ? 'left' : 'right'); P[P.length - 1].bold = true;
-          if (d.prev.same) T([xa + sg * 8, ya - 10.5], '(stesso concio, lato dove cambiano gli elementi)', 1.9, 'BARICENTRO', right ? 'left' : 'right'); }
+        if (d.prev && d.prev.dir) { // avanzamento: freccia verticale verso l'alto, dal lato opposto al concio precedente
+          const sg = -d.prev.dir, xa = sg > 0 ? r[0] + r[2] - 22 : r[0] + 22, y0 = r[1] + r[3] - 30, y1 = y0 + 9;
+          Ln([xa, y0], [xa, y1], 'BARICENTRO', 0.6); P.push({t: 'poly', pts: [[xa, y1 + 4.5], [xa - 2, y1], [xa + 2, y1]], fill: [200, 30, 30], layer: 'BARICENTRO'});
+          T([xa + (sg > 0 ? -3 : 3), y0 + 4], 'AVANZAMENTO', 2.8, 'BARICENTRO', sg > 0 ? 'right' : 'left'); P[P.length - 1].bold = true; }
       }
       if (k === 'front') { // una riga per trave
         const byG = [...new Set(lugs.map(l => l.g || ''))];
@@ -2382,7 +2414,7 @@
         let row = 0; byG.forEach((gn, i) => { const ls = lugs.filter(l => (l.g || '') === gn), y = y0q + sgn * (multi ? row : i) * 6;
           if (multi) { const xs = [...new Set(ls.map(l => Math.round(l.L[0] * 100)))].sort((a, c) => Math.abs(a) - Math.abs(c)); xs.forEach((xv, ii) => { const l = ls.find(q => Math.round(q.L[0] * 100) === xv), x = pm(l.L)[0], yy = y + sgn * ii * 5; Ln([x, pm(l.L)[1]], [x, yy - sgn * 1.5], 'QUOTE', 0.1); hdS(Math.min(x, cp[0]), Math.max(x, cp[0]), yy, mm(l.L[0])); }); row += xs.length * 5 / 6 + 0.3; }
           else ls.forEach(l => { const x = pm(l.L)[0]; hdS(Math.min(x, cp[0]), Math.max(x, cp[0]), y, mm(l.L[0])); });
-          T([Math.min(...ls.map(l => pm(l.L)[0]), cp[0]) - 2, y], ls.map(nm).join('-'), 2.1, 'QUOTE', 'right'); });
+          if (!multi) T([Math.min(...ls.map(l => pm(l.L)[0]), cp[0]) - 2, y], ls.map(nm).join('-'), 2.1, 'QUOTE', 'right'); });
         HK.forEach((H, j) => { const ls = lugs.filter(l => (l.hk || 0) === j); if (!ls.length) return; const l0 = ls[0], lz = pm(l0.L), hq = pm(H);
           const xs = ls.map(l => pm(l.L)[0]), outL = !multi || hq[0] < cp[0], x = multi ? (outL ? Math.min(...xs) - 19 : Math.max(...xs) + 19) : hq[0] - 10; vd(lz[1], hq[1], x, mm(H[2] - l0.L[2])); });
       }
@@ -2401,7 +2433,7 @@
     const cols = [0, 9, 19, 33, 46, 61, 76];
     ['', multi ? 'Gru' : 'Trave', 'Carico t', 'Tiro t', 'Angolo', 'Fune m', multi ? '' : 'Grillo'].forEach((h, i) => { T([x0 + cols[i], y], h, 2.3); P[P.length - 1].bold = true; }); y -= 2.5; Ln([x0, y], [t[0] + t[2] - 2, y], 'CORNICE', 0.2); y -= 5;
     lugs.forEach((l, i) => { const row = ['F' + (i + 1), multi ? String((l.hk || 0) + 1) : (l.g || ''), nf(l.P, 1), nf(l.T, 1), nf(l.alpha, 1) + '°', nf(l.Ls, 2)];
-      row.forEach((v, j) => { T([x0 + cols[j], y], v, 2.7); if (j === 0 || j === 3) P[P.length - 1].bold = true; });
+      row.forEach((v, j) => { T([x0 + cols[j], y], v, 2.7, LONG.has(i) ? 'FUNI2' : 'TESTI'); if (j === 0 || j === 3 || (LONG.has(i) && j === 5)) P[P.length - 1].bold = true; });
       const gr = String(l.type || l.shackle || '–').replace(/^Grillo\s+/i, ''); if (!multi) T([x0 + cols[6], y], gr, 2.2); y -= 8.5; });
     y -= 1; T([x0, y], `Tiro max ${nf(Math.max(...lugs.map(l => l.T)), 1)} t${d.skl && d.skl !== 1 ? ' · SKL ' + nf(d.skl, 2) + ' nelle verifiche' : ''}`, 2.8); P[P.length - 1].bold = true; y -= 6.5;
     if (multi) HK.forEach((H, j) => { const hl = (d.hookLoads || [])[j]; T([x0, y], `Gru ${j + 1}: gancio a quota ${lvl(zr(H[2]))} m${hl != null ? ` · carico ${nf(hl, 1)} t (${nf(hl / d.weight * 100, 0)}%)` : ''}`, 2.5); P[P.length - 1].bold = true; y -= 5.5; });
