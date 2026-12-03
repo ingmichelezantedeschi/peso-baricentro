@@ -126,7 +126,7 @@
     const PP = meshes.map(m => { const q = new Float64Array(m.pos.length); for (let i = 0; i < m.pos.length; i += 3) { const s = prjL(m.pos[i], m.pos[i + 1], m.pos[i + 2]); q[i] = s[0]; q[i + 1] = s[1]; q[i + 2] = s[2]; if (s[0] < umin) umin = s[0]; if (s[0] > umax) umax = s[0]; if (s[1] < vmin) vmin = s[1]; if (s[1] > vmax) vmax = s[1]; } return q; });
     const span = Math.max(umax - umin, vmax - vmin, 1e-6), px = span / res;
     const W = Math.max(2, Math.ceil((umax - umin) / px) + 3), H = Math.max(2, Math.ceil((vmax - vmin) / px) + 3);
-    const zb = new Float64Array(W * H).fill(Infinity), zA = new Float64Array(W * H), zB = new Float64Array(W * H); // piano del triangolo visibile in ogni pixel: z = zA·x + zB·y + c
+    const zb = new Float64Array(W * H).fill(Infinity);
     const gx = u => (u - umin) / px + 1, gy = v => (v - vmin) / px + 1;
     meshes.forEach((m, mi) => {
       const q = PP[mi], ix = m.idx;
@@ -134,20 +134,18 @@
         const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
         const x0 = gx(q[a]), y0 = gy(q[a + 1]), z0 = q[a + 2], x1 = gx(q[b]), y1 = gy(q[b + 1]), z1 = q[b + 2], x2 = gx(q[c]), y2 = gy(q[c + 1]), z2 = q[c + 2];
         const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0); if (Math.abs(area) < 1e-9) continue;
-        const pa = ((z1 - z0) * (y2 - y0) - (z2 - z0) * (y1 - y0)) / area, pb = ((z2 - z0) * (x1 - x0) - (z1 - z0) * (x2 - x0)) / area;
         const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2))), maxX = Math.min(W - 1, Math.ceil(Math.max(x0, x1, x2)));
         const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2))), maxY = Math.min(H - 1, Math.ceil(Math.max(y0, y1, y2)));
         for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
           const w0 = ((x1 - x) * (y2 - y) - (x2 - x) * (y1 - y)) / area, w1 = ((x2 - x) * (y0 - y) - (x0 - x) * (y2 - y)) / area, w2 = 1 - w0 - w1;
           if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
-          const z = w0 * z0 + w1 * z1 + w2 * z2, k = y * W + x; if (z < zb[k]) { zb[k] = z; zA[k] = pa; zB[k] = pb; }
+          const z = w0 * z0 + w1 * z1 + w2 * z2, k = y * W + x; if (z < zb[k]) zb[k] = z;
         }
       }
     });
-    const depthAt = (x, y) => { // minimo nell'intorno 3x3: tollera i bordi dei triangoli; sulle superfici viste di taglio (radenti) la profondità
-      // cambia molto da un pixel all'altro: il piano del triangolo si valuta nel punto esatto, così gli spigoli che vi giacciono non si perdono
+    const depthAt = (x, y) => { // minimo nell'intorno 3x3: tollera i bordi dei triangoli
       let z = Infinity; const xi = Math.round(x), yi = Math.round(y);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = xi + dx, Y = yi + dy; if (X >= 0 && Y >= 0 && X < W && Y < H) { const k = Y * W + X, z0 = zb[k]; if (z0 === Infinity) continue; const v = Math.max(z0, z0 + zA[k] * (x - X) + zB[k] * (y - Y)); if (v < z) z = v; } }
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = xi + dx, Y = yi + dy; if (X >= 0 && Y >= 0 && X < W && Y < H) { const v = zb[Y * W + X]; if (v < z) z = v; } }
       return z;
     };
     const eps = px * 2.5, segs = [];
@@ -419,12 +417,12 @@
   // carattere stretto e inclinato (Wsc-Quote: romans 0,8, inclinazione 5°), quote con terminale a "+/",
   // cartiglio in Arial Narrow, etichette blu in riquadro, baricentro in rosso, assi tratto-punto.
   const STY = {
-    pdf: {FUNI: [200, 0, 110], GOLFARI: [70, 70, 70], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [120, 120, 120], QUOTE: [0, 0, 0], BARICENTRO: [220, 30, 30],
+    pdf: {FUNI: [0, 60, 220], GOLFARI: [70, 70, 70], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [120, 120, 120], QUOTE: [0, 0, 0], BARICENTRO: [220, 30, 30],
       ORIGINE: [0, 130, 60], TESTI: [0, 0, 0], TITOLI: [0, 0, 0], SCALA: [110, 110, 110], CORNICE: [0, 0, 0], SEZIONI: [0, 60, 220], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [130, 130, 130], CARTROSSO: [165, 0, 0], CARTGRIGIO: [237, 237, 237], RETINO: [250, 150, 140], SEZLINE: [0, 0, 0], RETINI8: [128, 128, 128]},
     // layer DXF: nome, colore ACI, tipo di linea del layer, colore della singola entità (facoltativo)
     dxf: {CONTORNI: ['-Wsc AccProsp', 7, 'CONTINUOUS'], VISTA_3D: ['-Wsc Retini 8', 8, 'CONTINUOUS'], QUOTE: ['-Wsc Quote', 5, 'CONTINUOUS'],
       TESTI: ['-Wsc TestoB', 7, 'CONTINUOUS'], TITOLI: ['07_TITOLI', 4, 'CONTINUOUS'], SCALA: ['07_TITOLI', 4, 'CONTINUOUS', 2], ASSI: ['-Wsc Assi', 61, 'TRATTOPUNTO'],
-      FUNI: ['-Wsc Funi', 230, 'CONTINUOUS'], GOLFARI: ['-Wsc AccSez', 3, 'CONTINUOUS'], BARICENTRO: ['-Wsc TestoR', 12, 'CONTINUOUS', 10], ORIGINE: ['-Wsc TestoR', 12, 'CONTINUOUS', 3],
+      FUNI: ['-Wsc Funi', 5, 'CONTINUOUS'], GOLFARI: ['-Wsc AccSez', 3, 'CONTINUOUS'], BARICENTRO: ['-Wsc TestoR', 12, 'CONTINUOUS', 10], ORIGINE: ['-Wsc TestoR', 12, 'CONTINUOUS', 3],
       SEZIONI: ['-Wsc TestoR', 12, 'CONTINUOUS', 160], CORNICE: ['-Wsc Cartiglio', 7, 'CONTINUOUS'], TAGLIO: ['-Wsc AccSez', 3, 'CONTINUOUS'], APPOGGI: ['-Wsc AccSez', 3, 'CONTINUOUS'],
       CONCI: ['-Wsc Retini 8', 8, 'CONTINUOUS'], CARTIGLIO: ['-Wsc TestoB', 7, 'CONTINUOUS'], CARTROSSO: ['-Wsc TestoR', 12, 'CONTINUOUS'], CARTGRIGIO: ['-Wsc TestoR', 12, 'CONTINUOUS', 254],
       RETINO: ['-Wsc Architet', 11, 'CONTINUOUS'], SEZLINE: ['-Wsc Linee sez', 4, 'DIVIDI2'], RETINI8: ['-Wsc Retini 8', 8, 'CONTINUOUS']},
@@ -1818,7 +1816,16 @@
   function genLift(pts, W, cog, cfg) {
     const warn = [], cr = [...new Set(pts.map(p => p.c))].sort((a, b) => a - b), val = +cfg.val;
     if (!pts.length) return {hooks: [], rows: [], warn: ['nessun punto di presa']};
-    const hooks = cr.map(c => { const P = pts.filter(p => p.c === c), n = P.length, cx = P.reduce((a, p) => a + p.x, 0) / n, cy = P.reduce((a, p) => a + p.y, 0) / n;
+    // posizione in pianta dei ganci: sulla verticale del centro dei punti di ogni gru; con "balance" si spostano quanto basta
+    // perché il baricentro stia sulla linea dei ganci (2 gru) o sotto il gancio (1 gru): equilibrio senza rotazione del carico
+    const XY = cr.map(c => { const P = pts.filter(p => p.c === c), n = P.length; return [P.reduce((a, p) => a + p.x, 0) / n, P.reduce((a, p) => a + p.y, 0) / n]; });
+    const shift = XY.map(() => [0, 0]);
+    if (cfg.balance) {
+      if (XY.length === 1) shift[0] = [cog[0] - XY[0][0], cog[1] - XY[0][1]];
+      else if (XY.length === 2) { const ex = XY[1][0] - XY[0][0], ey = XY[1][1] - XY[0][1], el = Math.hypot(ex, ey) || 1, nx = -ey / el, ny = ex / el;
+        const off = (cog[0] - XY[0][0]) * nx + (cog[1] - XY[0][1]) * ny; shift[0] = shift[1] = [off * nx, off * ny]; }
+    }
+    const hooks = cr.map((c, ci) => { const P = pts.filter(p => p.c === c), n = P.length, cx = XY[ci][0] + shift[ci][0], cy = XY[ci][1] + shift[ci][1];
       let H = [cx, cy, 0];
       if (cfg.mode === 'H') H[2] = P.reduce((a, p) => a + p.z, 0) / n + val; // gancio in asse ai punti, all'altezza data sopra la loro quota media
       else if (cfg.mode === 'A') { const t = Math.tan(Math.max(5, Math.min(89, val)) * Math.PI / 180); H[2] = Math.max(...P.map(p => p.z + Math.hypot(p.x - cx, p.y - cy) * t)); }
@@ -1829,7 +1836,7 @@
           for (let it = 0; it < 40; it++) { const J = [], r = []; P.forEach(p => { const d = [H[0] - p.x, H[1] - p.y, H[2] - p.z], l = Math.hypot(...d) || 1e-9; J.push(d.map(x => x / l)); r.push(l - L); });
             const JtJ = [0, 1, 2].map(i => [0, 1, 2].map(j => J.reduce((a, q) => a + q[i] * q[j], 0) + (i === j ? 1e-6 : 0))), Jtr = [0, 1, 2].map(i => J.reduce((a, q, k) => a + q[i] * r[k], 0));
             const dx = gaussSolve(JtJ, Jtr); if (!dx) break; H = H.map((v, i) => v - dx[i]); if (Math.hypot(...dx) < 1e-7) break; } } }
-      return {c, x: H[0], y: H[1], z: H[2], n}; });
+      return {c, x: H[0], y: H[1], z: H[2], n, moved: Math.hypot(shift[ci][0], shift[ci][1])}; });
     const hk = c => hooks.find(h => h.c === c);
     const rows = pts.map((p, i) => { const h = hk(p.c), d = [h.x - p.x, h.y - p.y, h.z - p.z], L = Math.hypot(...d);
       return {i, c: p.c, x: p.x, y: p.y, z: p.z, L, u: d.map(x => x / L), alpha: Math.asin(Math.min(1, d[2] / L)) * 180 / Math.PI, r: Math.hypot(d[0], d[1])}; });
@@ -2201,7 +2208,10 @@
       T([r[0] + 2, r[1] + r[3] - 4], `SEZIONE ${sc.n}-${sc.n}   1:${S}`, 2.8);
       const cp = pm([sc.kind === 'T' ? sc.at : 0, sc.kind === 'T' ? 0 : sc.at, 0]);
       dashed([cp[0], r[1] + 3], [cp[0], r[1] + r[3] - 7]); T([cp[0] + 1, r[1] + 4], 'asse baricentro', 1.7, 'ASSI');
-      { const yc = pm([0, 0, 0])[1]; cogSym([cp[0], yc], 1.6); { const tp = [cp[0] + 2.8, yc - 3.4], tx = 'COG'; P.push({t: 'tbox', p: tp, txt: tx, s: 2.0 * 1.5, layer: 'BARICENTRO'}); T(tp, tx, 2.0, 'BARICENTRO'); } }
+      { const y0 = pm([0, 0, z0])[1], xl = map(sc.h.umin, 0)[0] - 3, xr = Math.min(map(sc.h.umax, 0)[0] + 3, r[0] + r[2] - 24);
+        Ln([xl, y0], [xr + 12, y0], 'QUOTE', 0.25); Ln([xr + 5, y0], [xr + 3.3, y0 + 3], 'QUOTE', 0.25); Ln([xr + 5, y0], [xr + 6.7, y0 + 3], 'QUOTE', 0.25); Ln([xr + 3.3, y0 + 3], [xr + 6.7, y0 + 3], 'QUOTE', 0.25);
+        T([xr + 8, y0 + 3.4], '±0,00', 2.3, 'QUOTE');
+        const yc = pm([0, 0, 0])[1]; cogSym([cp[0], yc], 1.6); { const tp = [cp[0] + 2.8, yc - 3.4], tx = `COG ${lvl(zr(0))}`; P.push({t: 'tbox', p: tp, txt: tx, s: 2.0 * 1.5, layer: 'BARICENTRO'}); T(tp, tx, 2.0, 'BARICENTRO'); } }
       let yTop = -Infinity;
       sc.lugs.forEach(l => {
         const lp = pm(l.L), a = (sc.kind === 'T' ? 0.08 : 0.275) * k2, hh = 0.3 * k2;
@@ -2210,6 +2220,7 @@
         const tp = [lp[0], lp[1] + hh], hq = pm(hook), dx = hq[0] - tp[0], dy = hq[1] - tp[1], dl = Math.hypot(dx, dy) || 1, len = 12;
         const ep = [tp[0] + dx / dl * len, tp[1] + dy / dl * len]; Ln(tp, ep, 'FUNI', 0.45);
         { const q = [ep[0] + (dx < 0 ? -1.5 : 1.5), ep[1] + 1.5], al = dx < 0 ? 'right' : 'left'; P.push({t: 'tbox', p: q, txt: 'F' + l.n, s: 2.8 * 1.5, layer: 'FUNI', align: al}); T(q, 'F' + l.n, 2.8, 'FUNI', al); P[P.length - 1].bold = true; }
+        T([lp[0] + (dx < 0 ? a + 1.5 : -a - 1.5), lp[1] + hh + 2.2], lvl(zr(l.L[2])), 1.9, 'QUOTE', dx < 0 ? 'left' : 'right');
         yTop = Math.max(yTop, ep[1]);
       });
       // quote dei golfari dall'asse del baricentro
@@ -2225,7 +2236,9 @@
       row.forEach((v, j) => { T([x0 + cols[j], y], v, 2.34); if (j === 0 || j === 3) P[P.length - 1].bold = true; });
       T([x0 + cols[6], y], String(l.type || l.shackle || '–').replace(/^Grillo\s+/i, ''), 1.9); y -= 8.5; });
     y -= 1; T([x0, y], `Tiro max ${nf(Math.max(...lugs.map(l => l.T)), 1)} t${d.skl && d.skl !== 1 ? ' · SKL ' + nf(d.skl, 2) + ' nelle verifiche' : ''}`, 2.43); P[P.length - 1].bold = true; y -= 6.5;
-    T([x0, y], 'Gancio sulla verticale del baricentro', 2.17); y -= 5.5;
+    T([x0, y], `Gancio sopra il baricentro, quota ${lvl(zr(hook[2]))} m`, 2.17); y -= 5.5;
+    T([x0, y], `COG a quota ${lvl(zr(0))} m`, 2.17); y -= 5.5;
+    T([x0, y], `Golfari a ${[...new Set(lugs.map(l => lvl(zr(l.L[2]))))].join(' / ')} m`, 2.17); y -= 5.5;
     // cartiglio
     tagViews(P, [{name: 'PIANTA', S: SP, box: R.plan}, ...secs.map(sc => ({name: `SEZIONE_${sc.n}-${sc.n}`, S: sc.kind === 'T' ? ST : SL, box: sc.r})), {name: 'TABELLA', S: 100, box: R.tab}]);
     P.sheetScale = 100;
@@ -2315,10 +2328,15 @@
       // gancio
       const hSeen = []; HK.forEach((H, j) => { const q = pm(H); C(q, 1.6, 'FUNI'); Ln([q[0], q[1] + 1.6], [q[0], q[1] + 6], 'FUNI', 0.35);
         const dup = hSeen.some(o => Math.hypot(o[0] - q[0], o[1] - q[1]) < 3); hSeen.push(q); if (dup) return;
-        if (k !== 'plan') T([q[0] + 2.5, q[1] + 4], `Gancio ${multi ? (HK.slice(j + 1).some(H2 => Math.hypot(...pm(H2).map((v, i) => v - q[i])) < 3) ? 'gru ' + HK.map((_, i) => i + 1).slice(j).join('-') : 'gru ' + (j + 1)) : 'gru'}`, 2.2, 'FUNI');
+        if (k !== 'plan') T([q[0] + 2.5, q[1] + 4], `Gancio ${multi ? (HK.slice(j + 1).some(H2 => Math.hypot(...pm(H2).map((v, i) => v - q[i])) < 3) ? 'gru ' + HK.map((_, i) => i + 1).slice(j).join('-') : 'gru ' + (j + 1)) : 'gru'}  ${lvl(zr(H[2]))}`, 2.2, 'FUNI');
         else if (multi) { T([q[0] + 2.5, q[1] + 2.5], 'Gru ' + (j + 1), 2.4, 'FUNI'); P[P.length - 1].bold = true; } });
-      // niente quote altimetriche (±0,00, golfari, gancio, baricentro): non servono
-      cogSym(cp, 2.0); { const tx = `COG = ${nf(d.weight, 1)} t`, al = k === 'side' ? 'right' : 'left', tp = [cp[0] + (al === 'right' ? -3.5 : 3.5), cp[1] - 5.5];
+      if (k !== 'plan') { // livello ±0,00 e quote dei golfari
+        const y0 = pm([0, 0, z0])[1], xr = Math.min(map(h.umax, 0)[0] + 3, r[0] + r[2] - 22), xl = map(h.umin, 0)[0] - 3;
+        Ln([xl, y0], [xr + 10, y0], 'QUOTE', 0.25); Ln([xr + 4, y0], [xr + 2.5, y0 + 2.6], 'QUOTE', 0.25); Ln([xr + 4, y0], [xr + 5.5, y0 + 2.6], 'QUOTE', 0.25); Ln([xr + 2.5, y0 + 2.6], [xr + 5.5, y0 + 2.6], 'QUOTE', 0.25);
+        T([xr + 6.5, y0 + 3], '±0,00', 2.4, 'QUOTE');
+        const seen = new Set(); lugs.forEach(l => { const lp = pm(l.L), key = Math.round(lp[0] / 6); if (seen.has(key)) return; seen.add(key); const out = lp[0] < pm(l.H)[0] ? -1 : 1; T([lp[0] + out * 3.5, lp[1] + 3.5], lvl(zr(l.L[2])), 2.0, 'QUOTE', out < 0 ? 'right' : 'left'); });
+      }
+      cogSym(cp, 2.0); { const tx = `COG = ${nf(d.weight, 1)} t` + (k !== 'plan' ? `  ${lvl(zr(0))}` : ''), al = k === 'side' ? 'right' : 'left', tp = [cp[0] + (al === 'right' ? -3.5 : 3.5), cp[1] - 5.5];
         P.push({t: 'tbox', p: tp, txt: tx, s: 2.3 * 1.3, layer: 'BARICENTRO', align: al}); T(tp, tx, 2.3, 'BARICENTRO', al); }
       // quote
       const hd = (xa, xb, y, txt) => dimOf(P, {a: [xa, y], b: [xb, y], d: [xb, y], ang: 0, txt}, () => { Ln([xa, y], [xb, y], 'QUOTE', 0.18); Ln([xa, y - 1.3], [xa, y + 1.3], 'QUOTE', 0.18); Ln([xb, y - 1.3], [xb, y + 1.3], 'QUOTE', 0.18); T([(xa + xb) / 2, y + 1], txt, 2.1, 'QUOTE', 'center'); });
@@ -2365,8 +2383,10 @@
       row.forEach((v, j) => { T([x0 + cols[j], y], v, 2.7); if (j === 0 || j === 3) P[P.length - 1].bold = true; });
       const gr = String(l.type || l.shackle || '–').replace(/^Grillo\s+/i, ''); if (!multi) T([x0 + cols[6], y], gr, 2.2); y -= 8.5; });
     y -= 1; T([x0, y], `Tiro max ${nf(Math.max(...lugs.map(l => l.T)), 1)} t${d.skl && d.skl !== 1 ? ' · SKL ' + nf(d.skl, 2) + ' nelle verifiche' : ''}`, 2.8); P[P.length - 1].bold = true; y -= 6.5;
-    if (multi) HK.forEach((H, j) => { const hl = (d.hookLoads || [])[j]; if (hl == null) return; T([x0, y], `Gru ${j + 1}: carico ${nf(hl, 1)} t (${nf(hl / d.weight * 100, 0)}%)`, 2.5); P[P.length - 1].bold = true; y -= 5.5; });
-    else T([x0, y], 'Gancio sulla verticale del baricentro', 2.5), y -= 5.5;
+    if (multi) HK.forEach((H, j) => { const hl = (d.hookLoads || [])[j]; T([x0, y], `Gru ${j + 1}: gancio a quota ${lvl(zr(H[2]))} m${hl != null ? ` · carico ${nf(hl, 1)} t (${nf(hl / d.weight * 100, 0)}%)` : ''}`, 2.5); P[P.length - 1].bold = true; y -= 5.5; });
+    else T([x0, y], `Gancio sopra il baricentro, quota ${lvl(zr(hook[2]))} m`, 2.5), y -= 5.5;
+    T([x0, y], `COG a quota ${lvl(zr(0))} m`, 2.5); y -= 5.5;
+    T([x0, y], `${multi ? 'Punti di presa' : 'Golfari'} a ${[...new Set(lugs.map(l => lvl(zr(l.L[2]))))].join(' / ')} m`, 2.5); y -= 5.5;
     // cartiglio
     // DXF: foglio A3 a 1:100, ogni finestra (tranne il cartiglio) è un blocco in mm reali inserito con fattore 100/scala;
     // dentro le viste il macroconcio è un blocco a sé

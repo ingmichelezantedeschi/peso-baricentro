@@ -260,6 +260,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
       <div class="g4" style="margin-top:3px">
         <label class="f">Gancio sopra i punti di presa (m)<input type="text" inputmode="decimal" id="glH" value="6,00"></label>
         <label class="f" style="align-self:end"><span><input type="checkbox" id="glFix"> funi a lunghezza fissa</span></label>
+        <input type="checkbox" id="glBal" checked hidden>
         <label class="f" id="glLRow">Lunghezza funi (m)<input type="text" inputmode="decimal" id="glL" value="8,00"></label>
       </div>
       <div class="note" id="glHNote"></div></div>
@@ -268,7 +269,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
     <div class="row"><button class="sm pri" id="glSave">Salva nel baricentro</button><button class="sm" id="glHl">Evidenzia i punti</button><button class="sm" id="glCopy">Copia tabella</button><button class="sm" id="glCsv">CSV</button></div>
     <div class="row"><b style="font-size:12px">Disegno:</b><button class="sm pri" id="glPdf">Schema di sollevamento PDF</button><button class="sm" id="glDxf">DXF</button></div>
     <div id="glFiles" style="display:flex;flex-direction:column;gap:3px"></div>
-    <div class="note">Il gancio di ogni gru sta sulla verticale del centro dei suoi punti, all'altezza data sopra la loro quota media; lunghezze e angoli delle funi sono calcolati. Con "funi a lunghezza fissa" è la lunghezza delle funi a fissare l'altezza del gancio. Tiri dall'equilibrio del corpo rigido con tiro verticale su ogni gancio. Valori indicativi da verificare.</div>
+    <div class="note">Il gancio di ogni gru sta sulla verticale del centro dei suoi punti, all'altezza data sopra la loro quota media; i ganci però stanno sempre sull'asse del baricentro (con 2 gru il baricentro sta sulla linea fra i due ganci, con 1 gru sotto il gancio): se serve si spostano in pianta, perpendicolarmente alla linea fra le gru, e cambiano le lunghezze delle funi; i punti di presa restano dove sono; lunghezze e angoli delle funi sono calcolati. Con "funi a lunghezza fissa" la fune più lunga di ogni gru ha la lunghezza data e fissa l'altezza del gancio; le altre si adattano. Tiri dall'equilibrio del corpo rigido con tiro verticale su ogni gancio. Valori indicativi da verificare.</div>
   </div>
 </section>
 
@@ -324,7 +325,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
   const kgt = W => W >= 1000 ? nf(W / 1000, 2) + ' t' : nf(W, 1) + ' kg';
   const setState = (t, busy) => { $('#state').innerHTML = (busy ? '<span class="spin"></span>' : '') + t; };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  const PB_VERSION = '66 (02/12/2026)';
+  const PB_VERSION = '66 (03/12/2026)';
   { const el = document.getElementById('pbVer'); if (el) el.textContent = 'Versione ' + PB_VERSION; }
   let tokenWaiter = null;
   let api, cur = null, runId = 0, timer = null, pickMode = null, hlCog = null, showIcons = true, store, SUP = null, GL = null;
@@ -1480,7 +1481,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
     glCompute(); glHighlight();
   }
   function glCfg() { const fix = $('#glFix').checked;
-    return {cranes: +$('#glN').value, fix, H: numv('#glH'), L: numv('#glL'), mode: fix ? 'L' : 'H', val: fix ? numv('#glL') : numv('#glH'), eq: false, W: numv('#glW') > 0 ? numv('#glW') : (GL.c.Wcalc || GL.c.W / 1000)}; }
+    return {cranes: +$('#glN').value, fix, balance: true /* ganci sempre sull'asse del baricentro: il pezzo non ruota */, H: numv('#glH'), L: numv('#glL'), mode: fix ? 'L' : 'H', val: fix ? numv('#glL') : numv('#glH'), eq: false, W: numv('#glW') > 0 ? numv('#glW') : (GL.c.Wcalc || GL.c.W / 1000)}; }
   function glCompute() {
     if (!GL) return; const cfg = glCfg(), {c, g} = GL;
     $('#glH').disabled = cfg.fix; $('#glLRow').hidden = !cfg.fix;
@@ -1497,7 +1498,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
     const f2 = v => nf(v, 2), f3 = v => nf(v, 3);
     if (ok) { GL.res = PBDraw.genLift(GL.pts, cfg.W, c.cog, cfg); GL.view = {points: GL.pts, hooks: GL.res.hooks}; }
     const r = GL.res;
-    $('#glHNote').innerHTML = r ? r.hooks.map(h => { const zm = GL.pts.filter(p => p.c === h.c).reduce((a, p) => a + p.z, 0) / GL.pts.filter(p => p.c === h.c).length; return `Gru ${h.c + 1}: gancio ${f2(h.z - zm)} m sopra i punti di presa`; }).join(' · ') : '';
+    $('#glHNote').innerHTML = r ? r.hooks.map(h => { const zm = GL.pts.filter(p => p.c === h.c).reduce((a, p) => a + p.z, 0) / GL.pts.filter(p => p.c === h.c).length; return `Gru ${h.c + 1}: gancio ${f2(h.z - zm)} m sopra i punti di presa` + (h.moved > 0.005 ? `, spostato di <b>${f2(h.moved)} m</b> in pianta dall'asse dei punti` : ''); }).join(' · ') : '';
     const missing = [...Array(cfg.cranes)].map((_, k) => (GL.cnt[k] || 4) - GL.pts.filter(p => p.c === k).length).some(x => x > 0);
     $('#glSum').innerHTML = !r ? '<span class="warn">Scegli almeno 2 punti per ogni gru.</span>' :
       r.hooks.map(h => `<b style="color:${GL_COL}">Gru ${h.c + 1}</b>: carico al gancio <b>${f2(h.V)} t</b> (${nf(h.share * 100, 0)}%) · tiro max ${f2(Math.max(...r.rows.filter(q => q.c === h.c).map(q => q.T)))} t · funi ${[...new Set(r.rows.filter(q => q.c === h.c).map(q => f2(q.L)))].join(' / ')} m · gancio X ${f3(h.x)} Y ${f3(h.y)} Z ${f3(h.z)}`).join('<br>') +
@@ -1536,11 +1537,11 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
     glMsg(`${add.length} punti aggiunti alla gru ${k + 1}` + (got.length > free ? ` <span class="warn">(selezionati ${got.length}, presi i primi ${free})</span>` : '') + '.');
     glCompute(); glHighlight();
   }
-  ['#glN', '#glH', '#glL', '#glFix', '#glW'].forEach(k => $(k).onchange = () => glCompute());
+  ['#glN', '#glH', '#glL', '#glFix', '#glBal', '#glW'].forEach(k => $(k).onchange = () => glCompute());
   $('#glHl').onclick = () => { glHighlight(); drawIcons(); glMsg('Punti di presa evidenziati in magenta nel modello.'); };
   $('#glClose').onclick = async () => { $('#glBox').hidden = true; GL = null; await clearHighlight(); drawIcons(); };
   $('#glSave').onclick = async () => { if (!GL) return; const cfg = glCfg(), r = GL.res;
-    GL.c.glift = {t: Date.now(), cranes: cfg.cranes, cnt: [...GL.cnt], H: cfg.H, fix: cfg.fix, L: cfg.L, mode: cfg.mode, val: cfg.val, W: cfg.W, points: GL.pts.map(p => ({...p})),
+    GL.c.glift = {t: Date.now(), balance: cfg.balance, cranes: cfg.cranes, cnt: [...GL.cnt], H: cfg.H, fix: cfg.fix, L: cfg.L, mode: cfg.mode, val: cfg.val, W: cfg.W, points: GL.pts.map(p => ({...p})),
       hooks: r ? r.hooks.map(h => ({c: h.c, x: h.x, y: h.y, z: h.z, V: h.V})) : [], rows: r ? r.rows.map(q => ({L: q.L, alpha: q.alpha, T: q.T})) : []};
     save(); render(); await drawIcons(); glMsg(`<span class="ok">Presa salvata nel baricentro "${esc(GL.c.name)}".</span>`); };
   function glRows(sep) { const r = GL.res, d = (v, k) => isFinite(v) ? v.toFixed(k).replace('.', ',') : '';

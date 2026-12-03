@@ -67,13 +67,12 @@ la aggiunge una volta in Impostazioni > Estensioni con l'indirizzo
 https://ingmichelezantedeschi.github.io/peso-baricentro/manifest.json
 Ogni progetto ha i suoi gruppi e baricentri (file PesoBaricentro/baricentri.json).
 
-SCHEMA DI SOLLEVAMENTO: FUNI ROSSO-VIOLA, SENZA QUOTE ALTIMETRICHE, VISTE PIÙ COMPLETE (versione 66)
-- Funi, etichette F1… e gancio in rosso-viola (PDF; nel DXF layer -Wsc Funi colore 230).
-- Tolte le quote altimetriche (±0,00, quote dei golfari, del gancio e del baricentro) dalle viste e dalla tabella;
-  resta la quota in mm fra golfari e gancio.
-- Linee nascoste: sulle superfici viste quasi di taglio (piattabande lunghe in pendenza o curve, viste in sezione)
-  la profondità si calcola sul piano del triangolo nel punto esatto invece che al centro del pixel: gli spigoli
-  della piattabanda non escono più a tratti. Vale per tutte le tavole.
+EQUILIBRIO DELLA PRESA CON GRU (versione 66)
+- Prese con gru su punti scelti: i ganci stanno sempre esattamente sull'asse del baricentro, così il pezzo
+  non ruota. Con 2 gru il baricentro sta sulla linea fra i due ganci: se serve, i ganci si spostano in pianta
+  della stessa quantità, perpendicolarmente alla linea fra le gru; con 1 gru il gancio va sulla verticale
+  del baricentro. I punti di presa restano dove sono: cambiano le lunghezze (e gli angoli) delle funi.
+  Il pannello indica di quanto è spostato ogni gancio dall'asse dei suoi punti.
 
 SCHEMA DI SOLLEVAMENTO (FUNI) IN DXF A BLOCCHI (versione 65)
 Il DXF dello schema di sollevamento (golfari e funi, anche "solo sagoma" e sollevamento con più gru) è
