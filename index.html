@@ -254,6 +254,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
     <div class="row"><b style="font-size:12px">1 · Gru</b><select id="glN" style="width:auto"><option value="1">1 gru</option><option value="2">2 gru (tandem)</option></select>
       <label class="f" style="width:130px">Peso di calcolo (t)<input type="text" inputmode="decimal" id="glW"></label></div>
     <div><b style="font-size:12px">2 · Punti di presa sull'oggetto</b> <span class="note">seleziona nel modello gli elementi dove si aggancia la fune (golfari, nodi) e premi "Prendi dalla selezione", oppure clicca i punti</span>
+      <div class="row" style="margin-top:3px"><span class="note">Copia i punti di presa da</span><select id="glCopyFrom" style="width:auto"></select></div>
       <div class="row" style="margin-top:3px"><span class="note">Punto dell'elemento:</span><select id="glFrom" style="width:auto"><option value="t">centro della faccia superiore</option><option value="c">centro del pezzo</option></select></div>
       <div id="glCranes" style="display:flex;flex-direction:column;gap:5px;margin-top:4px"></div></div>
     <div><b style="font-size:12px">3 · Gancio e funi</b>
@@ -315,7 +316,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
 
 <script src="tcwapi.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="draw.js?v=66"></script>
+<script src="draw.js?v=68"></script>
 <script>
 (async function () {
   const $ = s => document.querySelector(s);
@@ -325,7 +326,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
   const kgt = W => W >= 1000 ? nf(W / 1000, 2) + ' t' : nf(W, 1) + ' kg';
   const setState = (t, busy) => { $('#state').innerHTML = (busy ? '<span class="spin"></span>' : '') + t; };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  const PB_VERSION = '66 (03/12/2026)';
+  const PB_VERSION = '68 (03/12/2026)';
   { const el = document.getElementById('pbVer'); if (el) el.textContent = 'Versione ' + PB_VERSION; }
   let tokenWaiter = null;
   let api, cur = null, runId = 0, timer = null, pickMode = null, hlCog = null, showIcons = true, store, SUP = null, GL = null;
@@ -1468,6 +1469,18 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
   $('#gPdf').onclick = () => exportCogs(G().cogs, G(), 'pdf');
   $('#gDxf').onclick = () => exportCogs(G().cogs, G(), 'dxf');
 
+  /** concio precedente nella lista del gruppo e suo lato rispetto all'asse della tavola (ax).
+   *  Se i due si sovrappongono (stesso concio con più o meno elementi) il lato è quello dove cambiano gli ingombri. */
+  function prevOf(c, g, ax) {
+    const i = g.cogs.indexOf(c); if (i <= 0) return null; const p = g.cogs[i - 1]; if (!p || !p.mn || !c.mn) return null;
+    const pr = q => { const xs = [q.mn[0], q.mx[0]], ys = [q.mn[1], q.mx[1]], v = []; xs.forEach(x => ys.forEach(y => v.push((x - c.cog[0]) * ax[0] + (y - c.cog[1]) * ax[1]))); return [Math.min(...v), Math.max(...v)]; };
+    const A = pr(c), B = pr(p), ov = Math.min(A[1], B[1]) - Math.max(A[0], B[0]), same = ov > 0.5 * Math.min(A[1] - A[0], B[1] - B[0]);
+    let dir;
+    if (same) { const d0 = Math.abs(A[0] - B[0]), d1 = Math.abs(A[1] - B[1]); dir = Math.max(d0, d1) < 0.05 ? 0 : (d1 > d0 ? 1 : -1); }
+    else dir = Math.sign((p.cog[0] - c.cog[0]) * ax[0] + (p.cog[1] - c.cog[1]) * ax[1]);
+    return dir ? {name: p.name, dir, same} : null;
+  }
+
   // ================= presa generica con una o due gru =================
   const glMsg = (t, busy) => { $('#glState').innerHTML = (busy ? '<span class="spin"></span>' : '') + t; };
   const GL_COL = '#d60093';
@@ -1478,8 +1491,21 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
     $('#glN').value = String(sv.cranes || 2); $('#glW').value = dec(sv.W || c.Wcalc || c.W / 1000, 2);
     $('#glH').value = dec(sv.H || 6, 2); $('#glFix').checked = !!sv.fix; $('#glL').value = dec(sv.L || 8, 2);
     glMsg(`Baricentro "${esc(c.name)}": ${nf(c.Wcalc || c.W / 1000, 2)} t. ` + (GL.pts.length ? `Punti salvati: ${GL.pts.length}.` : 'Nessun punto di presa: scegli tu dove prendere il carico, gru per gru.'));
-    glCompute(); glHighlight();
+    glFillCopy(); glCompute(); glHighlight();
   }
+  // elenco dei baricentri (di tutti i gruppi) con punti di presa salvati: si possono copiare in questo
+  function glFillCopy() {
+    const L = []; store.groups.forEach(g => g.cogs.forEach(c => { if (c !== GL.c && c.glift && c.glift.points && c.glift.points.length) L.push({g, c}); }));
+    $('#glCopyFrom').innerHTML = '<option value="">' + (L.length ? 'scegli una selezione precedente…' : 'nessuna selezione con punti salvati') + '</option>' +
+      L.map(({g, c}) => `<option value="${c.id}">${esc(c.name)}${store.groups.length > 1 ? ' (' + esc(g.name) + ')' : ''} · ${c.glift.cranes} gru, ${c.glift.points.length} punti</option>`).join('');
+    $('#glCopyFrom').disabled = !L.length;
+  }
+  $('#glCopyFrom').onchange = () => { if (!GL) return; const id = +$('#glCopyFrom').value; let src = null; store.groups.forEach(g => g.cogs.forEach(c => { if (c.id === id) src = c; }));
+    if (!src || !src.glift) return; const sv = src.glift;
+    GL.pts = sv.points.map(p => ({...p})); GL.cnt = sv.cnt ? [...sv.cnt] : [4, 4];
+    $('#glN').value = String(sv.cranes || 2); if (sv.H) $('#glH').value = dec(sv.H, 2); $('#glFix').checked = !!sv.fix; if (sv.L) $('#glL').value = dec(sv.L, 2);
+    glMsg(`Copiati ${GL.pts.length} punti di presa da "${esc(src.name)}": controlla e premi "Salva nel baricentro".`);
+    $('#glCopyFrom').value = ''; glCompute(); glHighlight(); };
   function glCfg() { const fix = $('#glFix').checked;
     return {cranes: +$('#glN').value, fix, balance: true /* ganci sempre sull'asse del baricentro: il pezzo non ruota */, H: numv('#glH'), L: numv('#glL'), mode: fix ? 'L' : 'H', val: fix ? numv('#glL') : numv('#glH'), eq: false, W: numv('#glW') > 0 ? numv('#glW') : (GL.c.Wcalc || GL.c.W / 1000)}; }
   function glCompute() {
@@ -1563,7 +1589,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
         geo.items.forEach(it => { const q = it.ms.pos; for (let i = 0; i < q.length; i += 30) { const dx = q[i] - mx, dy = q[i + 1] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; } });
         const th = 0.5 * Math.atan2(2 * sxy, sxx - syy); ax = [Math.cos(th), Math.sin(th)]; }
       const lugs = res.rows.map(q => ({x: q.x, y: q.y, z: q.z, hk: H.findIndex(h => h.c === q.c), g: 'Gru ' + (q.c + 1), P: q.V, T: q.T, alpha: q.alpha, Ls: q.L, type: '', shackle: ''}));
-      const sh = PBDraw.buildLugSheet({meshes: geo.items.map(i => i.ms), ref: geo.ref2, cog: geo.cog, ax, lugs, hooks: H.map(h => [h.x, h.y, h.z]), hookLoads: H.map(h => h.V), pointsLabel: 'punti di presa',
+      const sh = PBDraw.buildLugSheet({meshes: geo.items.map(i => i.ms), ref: geo.ref2, cog: geo.cog, ax, lugs, hooks: H.map(h => [h.x, h.y, h.z]), hookLoads: H.map(h => h.V), pointsLabel: 'punti di presa', prev: prevOf(c, g, ax),
         name: c.name, weight: glCfg().W, group: g.name, project: proj.name || '', model: Object.values(ifcCache).map(x => x.name).join(', '), drawBolts: $('#boltD').checked});
       const base = safe(c.name) + '_sollevamento_' + H.length + 'gru';
       if (kind === 'pdf') { const doc = new window.jspdf.jsPDF({orientation: 'landscape', unit: 'mm', format: 'a3'}); PBDraw.toPdf(doc, sh.prims, false); saveFileTo('#glFiles', base + '.pdf', doc.output('blob')); }

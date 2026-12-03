@@ -87,6 +87,12 @@
   const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
   // ------------------------------------------------------------------ spigoli significativi
+  /** inviluppo convesso di punti 2D (catena monotona) */
+  function hull2(pts) { const P = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (P.length < 3) return P;
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+    for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    up.pop(); lo.pop(); return lo.concat(up); }
   function featureEdges(mesh, angleDeg) {
     const p = mesh.pos, ix = mesh.idx, key = new Map(), weld = new Int32Array(p.length / 3);
     for (let i = 0; i < p.length / 3; i++) {
@@ -417,12 +423,12 @@
   // carattere stretto e inclinato (Wsc-Quote: romans 0,8, inclinazione 5°), quote con terminale a "+/",
   // cartiglio in Arial Narrow, etichette blu in riquadro, baricentro in rosso, assi tratto-punto.
   const STY = {
-    pdf: {FUNI: [0, 60, 220], GOLFARI: [70, 70, 70], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [120, 120, 120], QUOTE: [0, 0, 0], BARICENTRO: [220, 30, 30],
+    pdf: {FUNI: [0, 60, 220], FUNI2: [128, 0, 170], GOLFARI: [70, 70, 70], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [120, 120, 120], QUOTE: [0, 0, 0], BARICENTRO: [220, 30, 30],
       ORIGINE: [0, 130, 60], TESTI: [0, 0, 0], TITOLI: [0, 0, 0], SCALA: [110, 110, 110], CORNICE: [0, 0, 0], SEZIONI: [0, 60, 220], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [130, 130, 130], CARTROSSO: [165, 0, 0], CARTGRIGIO: [237, 237, 237], RETINO: [250, 150, 140], SEZLINE: [0, 0, 0], RETINI8: [128, 128, 128]},
     // layer DXF: nome, colore ACI, tipo di linea del layer, colore della singola entità (facoltativo)
     dxf: {CONTORNI: ['-Wsc AccProsp', 7, 'CONTINUOUS'], VISTA_3D: ['-Wsc Retini 8', 8, 'CONTINUOUS'], QUOTE: ['-Wsc Quote', 5, 'CONTINUOUS'],
       TESTI: ['-Wsc TestoB', 7, 'CONTINUOUS'], TITOLI: ['07_TITOLI', 4, 'CONTINUOUS'], SCALA: ['07_TITOLI', 4, 'CONTINUOUS', 2], ASSI: ['-Wsc Assi', 61, 'TRATTOPUNTO'],
-      FUNI: ['-Wsc Funi', 5, 'CONTINUOUS'], GOLFARI: ['-Wsc AccSez', 3, 'CONTINUOUS'], BARICENTRO: ['-Wsc TestoR', 12, 'CONTINUOUS', 10], ORIGINE: ['-Wsc TestoR', 12, 'CONTINUOUS', 3],
+      FUNI: ['-Wsc Funi', 5, 'CONTINUOUS'], FUNI2: ['-Wsc Funi', 5, 'CONTINUOUS', 200], GOLFARI: ['-Wsc AccSez', 3, 'CONTINUOUS'], BARICENTRO: ['-Wsc TestoR', 12, 'CONTINUOUS', 10], ORIGINE: ['-Wsc TestoR', 12, 'CONTINUOUS', 3],
       SEZIONI: ['-Wsc TestoR', 12, 'CONTINUOUS', 160], CORNICE: ['-Wsc Cartiglio', 7, 'CONTINUOUS'], TAGLIO: ['-Wsc AccSez', 3, 'CONTINUOUS'], APPOGGI: ['-Wsc AccSez', 3, 'CONTINUOUS'],
       CONCI: ['-Wsc Retini 8', 8, 'CONTINUOUS'], CARTIGLIO: ['-Wsc TestoB', 7, 'CONTINUOUS'], CARTROSSO: ['-Wsc TestoR', 12, 'CONTINUOUS'], CARTGRIGIO: ['-Wsc TestoR', 12, 'CONTINUOUS', 254],
       RETINO: ['-Wsc Architet', 11, 'CONTINUOUS'], SEZLINE: ['-Wsc Linee sez', 4, 'DIVIDI2'], RETINI8: ['-Wsc Retini 8', 8, 'CONTINUOUS']},
@@ -459,7 +465,7 @@
     return out;
   }
   // ------------------------------------------------------------------ PDF
-  const LW = {FUNI: [214, 0, 147], GOLFARI: [180, 120, 0], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [40, 40, 40], QUOTE: [0, 90, 160], BARICENTRO: [200, 30, 30], ORIGINE: [0, 130, 60], TESTI: [20, 20, 20], CORNICE: [0, 0, 0], SEZIONI: [0, 140, 60], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [120, 120, 120]};
+  const LW = {FUNI: [214, 0, 147], FUNI2: [128, 0, 170], GOLFARI: [180, 120, 0], ASSI: [120, 120, 120], CONTORNI: [0, 0, 0], VISTA_3D: [40, 40, 40], QUOTE: [0, 90, 160], BARICENTRO: [200, 30, 30], ORIGINE: [0, 130, 60], TESTI: [20, 20, 20], CORNICE: [0, 0, 0], SEZIONI: [0, 140, 60], TAGLIO: [0, 0, 0], APPOGGI: [60, 60, 60], CONCI: [120, 120, 120]};
   function toPdf(doc, prims, addPage) {
     if (addPage) doc.addPage('a3', 'landscape');
     prims = styleSheet(prims);
@@ -510,7 +516,7 @@
 
 
   // ------------------------------------------------------------------ DXF (R12, unità = mm reali per le viste in scala)
-  const DXFCOL = {FUNI: 6, GOLFARI: 2, ASSI: 8, CONTORNI: 7, VISTA_3D: 8, QUOTE: 4, BARICENTRO: 1, ORIGINE: 3, TESTI: 7, CORNICE: 7, SEZIONI: 3, TAGLIO: 7, APPOGGI: 8, CONCI: 9};
+  const DXFCOL = {FUNI: 6, FUNI2: 200, GOLFARI: 2, ASSI: 8, CONTORNI: 7, VISTA_3D: 8, QUOTE: 4, BARICENTRO: 1, ORIGINE: 3, TESTI: 7, CORNICE: 7, SEZIONI: 3, TAGLIO: 7, APPOGGI: 8, CONCI: 9};
   function toDxf(prims, S) { return toDxfMulti([{prims, S}]); }
   function toDxfMulti(sheets) {
     const LT = {CONTINUOUS: ['Solid line', []], TRATTOPUNTO: ['Tratto punto __ . __ .', [0.5, -0.25, 0, -0.25]], NASCOSTA: ['Nascosta __ __ __', [0.25, -0.125]], DIVIDI2: ['Dividi (.5x) __..__..', [0.25, -0.125, 0, -0.125, 0, -0.125]]};
@@ -2269,18 +2275,19 @@
     const toL = (x, y, z) => { const dx = x - c0[0], dy = y - c0[1]; return [dx * ax[0] + dy * ax[1], dx * pv[0] + dy * pv[1], z - c0[2]]; };
     const draw = d.meshes.filter(m => d.outline ? !isMinute(m) : (d.drawBolts || !m.bolt));
     const local = draw.map(m => { const q = new Float64Array(m.pos.length); for (let i = 0; i < q.length; i += 3) { const s = toL(m.pos[i] + d.ref[0], m.pos[i + 1] + d.ref[1], m.pos[i + 2] + d.ref[2]); q[i] = s[0]; q[i + 1] = s[1]; q[i + 2] = s[2]; } return {pos: q, idx: m.idx}; });
-    const edges = d.outline ? null : local.map(m => featureEdges(m, 25)), EN = d.outline ? local.map(edgeNormals) : null;
+    const edges = d.outline ? null : local.map(m => featureEdges(m, 25)), EN = local.map(edgeNormals); // contorni: tondi e barre si vedono anche senza spigoli vivi
     const HK = (d.hooks || [d.hook]).map(h => toL(h[0], h[1], h[2])), hook = HK[0], multi = HK.length > 1; // più gru: un gancio per gru
     const lugs = d.lugs.map(l => ({...l, L: toL(l.x, l.y, l.z), H: HK[l.hk || 0]}));
     const z0 = zeroLevel(local), zr = z => z - z0; // quote relative al ±0,00
     const VIEWS = {front: {f: [0, 1, 0], up: [0, 0, 1], title: 'PROSPETTO'}, plan: {f: [0, 0, -1], up: [0, 1, 0], title: 'PIANTA'}, side: {f: [1, 0, 0], up: [0, 0, 1], title: 'SEZIONE TRASVERSALE'}};
-    const H = {}; for (const k in VIEWS) H[k] = d.outline ? (h => ({...h, segs: dropShort(h.segs, 0.4, 0.01)}))(hiddenLine(local, EN.map(en => contourEdges(en, norm(VIEWS[k].f))), VIEWS[k], 1600)) : hiddenLine(local, edges, VIEWS[k], 1400);
+    const H = {}; for (const k in VIEWS) H[k] = d.outline ? (h => ({...h, segs: dropShort(h.segs, 0.4, 0.01)}))(hiddenLine(local, EN.map(en => contourEdges(en, norm(VIEWS[k].f))), VIEWS[k], 1600)) : hiddenLine(local, edges.map((e, i) => e.concat(contourEdges(EN[i], norm(VIEWS[k].f)))), VIEWS[k], 1400);
     // ingombri comprensivi di funi e gancio
     const ext = k => { const h = H[k]; let u0 = h.umin, u1 = h.umax, v0 = h.vmin, v1 = h.vmax; [...HK, ...lugs.map(l => l.L)].forEach(p => { const q = h.prj(p[0], p[1], p[2]); u0 = Math.min(u0, q[0]); u1 = Math.max(u1, q[0]); v0 = Math.min(v0, q[1]); v1 = Math.max(v1, q[1]); }); return {u0, u1, v0, v1}; };
     const E = {front: ext('front'), plan: ext('plan'), side: ext('side')};
     const top = 287, bot = 50;
     const R = {front: [12, top - 125, 270, 125], plan: [12, bot, 270, top - 125 - bot], side: [284, top - 125, 124, 125], tab: [284, bot, 124, top - 125 - bot]};
-    const need = k => { const e = E[k], r = R[k]; return Math.max((e.u1 - e.u0) / (r[2] - 30), (e.v1 - e.v0) / (r[3] - 26)) * 1000; };
+    const mU = k => k === 'plan' ? (d.prev ? (multi ? 90 : 50) : multi ? 40 : 30) : multi ? 56 : 30, mV = k => k === 'plan' && multi ? 26 + 10 * Math.max(lugs.filter(l => l.L[1] >= 0).length, lugs.filter(l => l.L[1] < 0).length) : k !== 'plan' && multi ? 46 : 26;
+    const need = k => { const e = E[k], r = R[k]; return Math.max((e.u1 - e.u0) / (r[2] - mU(k)), (e.v1 - e.v0) / (r[3] - mV(k))) * 1000; };
     const S = SCALES.find(s => s >= Math.max(need('front'), need('plan'), need('side'))) || 5000;
     const P = [];
     const Ln = (a, b, layer, w) => P.push({t: 'line', a, b, layer: layer || 'CONTORNI', w: w || 0.25});
@@ -2302,7 +2309,10 @@
       const cu = (e.u0 + e.u1) / 2, cv = (e.v0 + e.v1) / 2, ox = r[0] + r[2] / 2 - 4, oy = r[1] + r[3] / 2 + 2;
       const map = (u, v) => [ox + (u - cu) * k2, oy + (v - cv) * k2];
       const pm = p => { const q = h.prj(p[0], p[1], p[2]); return map(q[0], q[1]); };
-      h.segs.forEach(sg => { Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', d.outline ? 0.4 : 0.25); P[P.length - 1].sub = 'MACROCONCIO_' + VN[k]; });
+      if (!d.outline && local.length <= 600) { const f = norm(VIEWS[k].f); local.forEach(m => { const q = m.pos, pts = []; const st = Math.max(3, Math.floor(q.length / 3 / 400) * 3);
+          for (let i = 0; i < q.length; i += st) { const r2 = h.prj(q[i], q[i + 1], q[i + 2]); pts.push(map(r2[0], r2[1])); }
+          const hl = hull2(pts); if (hl.length >= 3) { P.push({t: 'poly', pts: hl, fill: [222, 226, 232], layer: 'RETINI8'}); P[P.length - 1].sub = 'MACROCONCIO_' + VN[k]; } }); }
+      h.segs.forEach(sg => { Ln(map(sg[0], sg[1]), map(sg[2], sg[3]), 'CONTORNI', d.outline ? 0.4 : 0.3); P[P.length - 1].sub = 'MACROCONCIO_' + VN[k]; });
       T([r[0] + 2, r[1] + r[3] - 4], VIEWS[k].title + (d.outline ? ' (sagoma)' : '') + '   1:' + S, 2.8);
       const cp = pm([0, 0, 0]), hp = pm(hook);
       // asse baricentro
@@ -2310,18 +2320,21 @@
       else { dashed([r[0] + 4, cp[1]], [r[0] + r[2] - 4, cp[1]], 'ASSI'); dashed([cp[0], r[1] + 4], [cp[0], r[1] + r[3] - 8], 'ASSI'); }
       // funi
       const grp = new Map(); // golfari che in questa vista cadono nello stesso punto: etichetta unica
-      lugs.forEach((l, i) => { const lp = pm([l.L[0], l.L[1], l.L[2] + (l.ev != null ? l.ev : 0.16)]), hq = pm(l.H); Ln(lp, hq, 'FUNI', k === 'plan' ? 1.0 : 0.6);
+      const fl = i => multi && i % 2 === 0 ? 'FUNI2' : 'FUNI'; // con più gru F1, F3, F5, F7 in viola
+      lugs.forEach((l, i) => { const lp = pm([l.L[0], l.L[1], l.L[2] + (l.ev != null ? l.ev : 0.16)]), hq = pm(l.H); Ln(lp, hq, fl(i), k === 'plan' ? 1.0 : 0.6);
         let gk = [...grp.keys()].find(kk => Math.hypot(grp.get(kk).lp[0] - lp[0], grp.get(kk).lp[1] - lp[1]) < 4.5); if (gk == null) { gk = grp.size; grp.set(gk, {lp, hp: hq, ids: [], al: []}); } grp.get(gk).ids.push(i + 1); grp.get(gk).al.push(l.alpha); });
       const nRowT = 1, nRowB = 1; // righe di quote sopra/sotto la pianta
       const placed = [];
       grp.forEach(gq => { const lp = gq.lp, hq = gq.hp, mid = [(lp[0] + hq[0]) / 2, (lp[1] + hq[1]) / 2], left = lp[0] < hq[0] - 0.5, lab = gq.ids.map(x => 'F' + x).join('/');
         if (k === 'plan') { // fuori dalla struttura: sopra i golfari in alto, sotto quelli in basso, su fondo bianco
           const ext = {top: map(0, h.vmax)[1], bot: map(0, h.vmin)[1]};
-          const up = lp[1] >= cp[1], q = [lp[0], up ? ext.top + 15 + (multi ? 7 : 0) : ext.bot - 17 - (multi ? 7 : 0)], sz = 3.2;
-          Ln(lp, [q[0], q[1] + (up ? -1.5 : 3.5)], 'FUNI', 0.15);
-          P.push({t: 'tbox', p: q, txt: lab, s: sz * 1.3, layer: 'FUNI', align: 'center'}); T(q, lab, sz, 'FUNI', 'center'); P[P.length - 1].bold = true;
-        } else { const q = [mid[0] + (left ? -2.5 : 2.5), mid[1] + 1.5]; while (placed.some(o => Math.abs(o[0] - q[0]) < 12 && Math.abs(o[1] - q[1]) < 5.5)) q[1] -= 6; placed.push(q.slice()); P.push({t: 'tbox', p: q, txt: lab, s: 3.0 * 1.3, layer: 'FUNI', align: left ? 'right' : 'left'}); T(q, lab, 3.0, 'FUNI', left ? 'right' : 'left'); P[P.length - 1].bold = true; }
-        if (k === 'front') T([lp[0] + (left ? -2 : 2), lp[1] - 6], gq.al.map(a => nf(a, 1) + '°').join(' / '), 2.1, 'QUOTE', left ? 'right' : 'left'); });
+          const nSide = lugs.filter(l => (l.L[1] >= 0) === (lp[1] >= cp[1])).length, up = lp[1] >= cp[1], off = multi ? 10 + 5 * nSide : 15, q = [lp[0], up ? ext.top + off : ext.bot - off - 2], sz = 3.2, ly = fl(gq.ids[0] - 1);
+          Ln(lp, [q[0], q[1] + (up ? -1.5 : 3.5)], ly, 0.15);
+          P.push({t: 'tbox', p: q, txt: lab, s: sz * 1.3, layer: ly, align: 'center'}); T(q, lab, sz, ly, 'center'); P[P.length - 1].bold = true;
+        } else { const ly = fl(gq.ids[0] - 1), al = multi ? (left ? 'right' : 'left') : 'center', q = multi ? [mid[0] + (left ? -3.5 : 3.5), mid[1] + 1] : [mid[0] + (left ? -2.5 : 2.5), mid[1] + 1.5];
+          while (placed.some(o => Math.abs(o[0] - q[0]) < (multi ? 16 : 12) && Math.abs(o[1] - q[1]) < 5.5)) q[1] -= 6; placed.push(q.slice());
+          P.push({t: 'tbox', p: q, txt: lab, s: 3.0 * 1.3, layer: ly, align: al}); T(q, lab, 3.0, ly, al); P[P.length - 1].bold = true; }
+        if (k === 'front' && !multi) T([lp[0] + (left ? -2 : 2), lp[1] - 6], gq.al.map(a => nf(a, 1) + '°').join(' / '), 2.1, 'QUOTE', left ? 'right' : 'left'); });
       // golfari
       lugs.forEach(l => { const lp = pm(l.L); const G = d.lugGeo; if (k === 'front' && G && +G.L > 0 && +G.R > 0 && +G.ev > 0) { lugFront(l, G, pm, Ln, C, k2); return; } if (k === 'front') { const a = 0.275 * k2, hh = 0.3 * k2; Ln([lp[0] - a, lp[1]], [lp[0] + a, lp[1]], 'GOLFARI', 0.35); Ln([lp[0] - a, lp[1]], [lp[0] - a * 0.4, lp[1] + hh], 'GOLFARI', 0.35); Ln([lp[0] + a, lp[1]], [lp[0] + a * 0.4, lp[1] + hh], 'GOLFARI', 0.35); Ln([lp[0] - a * 0.4, lp[1] + hh], [lp[0] + a * 0.4, lp[1] + hh], 'GOLFARI', 0.35); }
         else { C(lp, Math.max(0.8, 0.12 * k2), 'GOLFARI'); } });
@@ -2355,20 +2368,28 @@
         const lf = lugs.filter(l => l.L[0] < 0), rt = lugs.filter(l => l.L[0] >= 0);
         [[lf, ext.left - 7, true], [rt, ext.right + 7, false]].forEach(([ls, x, left]) => ls.forEach(l => { const lp = pm(l.L); Ln(lp, [x + (left ? -1.5 : 1.5), lp[1]], 'QUOTE', 0.12); vdS(Math.min(lp[1], cp[1]), Math.max(lp[1], cp[1]), x, `Y ${mm(l.L[1])}`, left); }));
         Ln([ext.left - 8.5, cp[1]], [ext.right + 8.5, cp[1]], 'QUOTE', 0.12);
+        if (d.prev && d.prev.dir) { // lato del concio precedente: freccia oltre le quote Y e nome
+          const right = d.prev.dir > 0, xa = right ? Math.min(ext.right + 16, r[0] + r[2] - 12) : Math.max(ext.left - 16, r[0] + 12), sg = right ? 1 : -1, ya = cp[1] + 12;
+          P.push({t: 'poly', pts: [[xa + sg * 8, ya], [xa + sg * 3, ya + 2.5], [xa + sg * 3, ya - 2.5]], fill: [200, 30, 30], layer: 'BARICENTRO'});
+          Ln([xa - sg * 2, ya], [xa + sg * 3, ya], 'BARICENTRO', 0.5);
+          T([xa + sg * 8, ya + 4.5], 'lato concio precedente', 2.2, 'BARICENTRO', right ? 'left' : 'right');
+          T([xa + sg * 8, ya - 6.5], d.prev.name, 2.6, 'BARICENTRO', right ? 'left' : 'right'); P[P.length - 1].bold = true;
+          if (d.prev.same) T([xa + sg * 8, ya - 10.5], '(stesso concio, lato dove cambiano gli elementi)', 1.9, 'BARICENTRO', right ? 'left' : 'right'); }
       }
       if (k === 'front') { // una riga per trave
         const byG = [...new Set(lugs.map(l => l.g || ''))];
-        const y0q = Math.max(...lugs.map(l => pm(l.L)[1])) + 9;
-        let row = 0; byG.forEach((gn, i) => { const ls = lugs.filter(l => (l.g || '') === gn), y = y0q + (multi ? row : i) * 6;
-          if (multi) { const xs = [...new Set(ls.map(l => Math.round(l.L[0] * 100)))].sort((a, c) => Math.abs(a) - Math.abs(c)); xs.forEach((xv, ii) => { const l = ls.find(q => Math.round(q.L[0] * 100) === xv), x = pm(l.L)[0], yy = y + ii * 5; hdS(Math.min(x, cp[0]), Math.max(x, cp[0]), yy, mm(l.L[0])); }); row += xs.length * 5 / 6 + 0.3; }
+        const yBot = map(0, h.vmin)[1], y0q = multi ? yBot - 9 : Math.max(...lugs.map(l => pm(l.L)[1])) + 9, sgn = multi ? -1 : 1;
+        let row = 0; byG.forEach((gn, i) => { const ls = lugs.filter(l => (l.g || '') === gn), y = y0q + sgn * (multi ? row : i) * 6;
+          if (multi) { const xs = [...new Set(ls.map(l => Math.round(l.L[0] * 100)))].sort((a, c) => Math.abs(a) - Math.abs(c)); xs.forEach((xv, ii) => { const l = ls.find(q => Math.round(q.L[0] * 100) === xv), x = pm(l.L)[0], yy = y + sgn * ii * 5; Ln([x, pm(l.L)[1]], [x, yy - sgn * 1.5], 'QUOTE', 0.1); hdS(Math.min(x, cp[0]), Math.max(x, cp[0]), yy, mm(l.L[0])); }); row += xs.length * 5 / 6 + 0.3; }
           else ls.forEach(l => { const x = pm(l.L)[0]; hdS(Math.min(x, cp[0]), Math.max(x, cp[0]), y, mm(l.L[0])); });
           T([Math.min(...ls.map(l => pm(l.L)[0]), cp[0]) - 2, y], ls.map(nm).join('-'), 2.1, 'QUOTE', 'right'); });
-        HK.forEach((H, j) => { const l0 = lugs.find(l => (l.hk || 0) === j); if (!l0) return; const lz = pm(l0.L), hq = pm(H); vd(lz[1], hq[1], hq[0] - 10, mm(H[2] - l0.L[2])); });
+        HK.forEach((H, j) => { const ls = lugs.filter(l => (l.hk || 0) === j); if (!ls.length) return; const l0 = ls[0], lz = pm(l0.L), hq = pm(H);
+          const xs = ls.map(l => pm(l.L)[0]), outL = !multi || hq[0] < cp[0], x = multi ? (outL ? Math.min(...xs) - 19 : Math.max(...xs) + 19) : hq[0] - 10; vd(lz[1], hq[1], x, mm(H[2] - l0.L[2])); });
       }
-      if (k === 'side') { // una riga per lato del baricentro (golfari a sinistra / a destra in pianta)
+      if (k === 'side' && !multi) { // una riga per lato del baricentro (con più gru le Y sono già in pianta) (golfari a sinistra / a destra in pianta)
         const sides = [lugs.filter(l => l.L[0] < 0), lugs.filter(l => l.L[0] >= 0)].filter(a => a.length);
-        const y0q = Math.max(...lugs.map(l => pm(l.L)[1])) + 9;
-        sides.forEach((ls, i) => { const y = y0q + i * 6; ls.forEach(l => { const x = pm(l.L)[0]; hdS(Math.min(x, cp[0]), Math.max(x, cp[0]), y, mm(l.L[1])); });
+        const y0q = multi ? map(0, h.vmin)[1] - 9 : Math.max(...lugs.map(l => pm(l.L)[1])) + 9;
+        sides.forEach((ls, i) => { const y = y0q + (multi ? -i * 6 : i * 6); ls.forEach(l => { const x = pm(l.L)[0]; hdS(Math.min(x, cp[0]), Math.max(x, cp[0]), y, mm(l.L[1])); });
           T([Math.min(...ls.map(l => pm(l.L)[0]), cp[0]) - 2, y], ls.map(nm).join('-'), 2.1, 'QUOTE', 'right'); });
       }
     }
