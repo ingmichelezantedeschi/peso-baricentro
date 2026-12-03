@@ -2313,7 +2313,7 @@
     const HK = (d.hooks || [d.hook]).map(h => toL(h[0], h[1], h[2])), hook = HK[0], multi = HK.length > 1; // più gru: un gancio per gru
     const lugs = d.lugs.map(l => ({...l, L: toL(l.x, l.y, l.z), H: HK[l.hk || 0]}));
     const LONG = new Set(multi ? lugs.map((l, i) => [i, +l.Ls || 0]).sort((a, c) => c[1] - a[1]).slice(0, Math.floor(lugs.length / 2)).map(x => x[0]) : []); // le funi più lunghe (4 su 8)
-    const gen = !!d.hooks; // presa con gru su punti scelti
+    const gen = !!d.hooks; let SIDEROWS = 0; // presa con gru su punti scelti
     const z0 = gen ? Math.min(...local.map(m => { let z = Infinity; for (let i = 2; i < m.pos.length; i += 3) z = Math.min(z, m.pos[i]); return z; })) : zeroLevel(local), zr = z => z - z0; // quote relative al ±0,00 (prese: sotto il pezzo)
     const VIEWS = {front: {f: [0, 1, 0], up: [0, 0, 1], title: 'PROSPETTO'}, plan: {f: [0, 0, -1], up: [0, 1, 0], title: 'PIANTA'}, side: {f: [1, 0, 0], up: [0, 0, 1], title: 'SEZIONE TRASVERSALE'}};
     const H = {}; for (const k in VIEWS) H[k] = d.outline ? (h => ({...h, segs: dropShort(h.segs, 0.4, 0.01)}))(hiddenLine(local, EN.map(en => contourEdges(en, norm(VIEWS[k].f))), VIEWS[k], 1600)) : hiddenLine(local, edges.map((e, i) => e.concat(contourEdges(EN[i], norm(VIEWS[k].f)))), VIEWS[k], 1400);
@@ -2322,7 +2322,7 @@
     const E = {front: ext('front'), plan: ext('plan'), side: ext('side')};
     const top = 287, bot = 50;
     const R = {front: [12, top - 125, 270, 125], plan: [12, bot, 270, top - 125 - bot], side: [284, top - 125, 124, 125], tab: [284, bot, 124, top - 125 - bot]};
-    const mU = k => k === 'plan' ? (multi ? 40 : 30) : multi ? 56 : 30, mV = k => k === 'plan' && multi ? 26 + 10 * Math.max(lugs.filter(l => l.L[1] >= 0).length, lugs.filter(l => l.L[1] < 0).length) : k !== 'plan' && multi ? 46 : 26;
+    const mU = k => k === 'plan' ? (multi ? 40 : 30) : multi ? 56 : 30, mV = k => k === 'plan' && multi ? 26 + 10 * Math.max(lugs.filter(l => l.L[1] >= 0).length, lugs.filter(l => l.L[1] < 0).length) : k === 'side' && multi ? 60 : k !== 'plan' && multi ? 46 : 26;
     const need = k => { const e = E[k], r = R[k]; return Math.max((e.u1 - e.u0) / (r[2] - mU(k)), (e.v1 - e.v0) / (r[3] - mV(k))) * 1000; };
     const S = SCALES.find(s => s >= Math.max(need('front'), need('plan'), need('side'))) || 5000;
     const P = [];
@@ -2385,7 +2385,7 @@
         T([xr + 6.5, y0 + 3], '±0,00', 2.4, 'QUOTE');
         const seen = new Set(); lugs.forEach(l => { const lp = pm(l.L), key = Math.round(lp[0] / 6); if (seen.has(key)) return; seen.add(key); const out = lp[0] < pm(l.H)[0] ? -1 : 1; T([lp[0] + out * 3.5, lp[1] + 3.5], lvl(zr(l.L[2])), 2.0, 'QUOTE', out < 0 ? 'right' : 'left'); });
       }
-      cogSym(cp, 2.0); { const tx = gen && k === 'front' ? 'COG' : `COG = ${nf(d.weight, 1)} t` + (k !== 'plan' ? ` · quota ${lvl(zr(0))} m` : ''), al = gen && k === 'front' ? 'center' : k === 'side' ? 'right' : 'left', yTop = map(0, h.vmax)[1], yBot = map(0, h.vmin)[1], tp = gen && k === 'front' ? [cp[0], yTop + 4] : gen && k === 'side' ? [cp[0] - 3, yBot - 6] : [cp[0] + (al === 'right' ? -3.5 : 3.5), cp[1] - 5.5];
+      cogSym(cp, 2.0); { const tx = gen && k === 'front' ? 'COG' : `COG = ${nf(d.weight, 1)} t` + (k !== 'plan' ? ` · quota ${lvl(zr(0))} m` : ''), al = gen && k === 'front' ? 'center' : k === 'side' ? 'right' : 'left', yTop = map(0, h.vmax)[1], yBot = map(0, h.vmin)[1], tp = gen && k === 'front' ? [cp[0], yTop + 4] : gen && k === 'side' ? [cp[0] - 3, yBot - 7 - 6 * Math.max(1, new Set(lugs.map(l => Math.round(pm(l.L)[0] / 0.6))).size) - 2] : [cp[0] + (al === 'right' ? -3.5 : 3.5), cp[1] - 5.5];
         P.push({t: 'tbox', p: tp, txt: tx, s: 2.3 * 1.3, layer: 'BARICENTRO', align: al}); T(tp, tx, 2.3, 'BARICENTRO', al); }
       // quote
       const hd = (xa, xb, y, txt) => dimOf(P, {a: [xa, y], b: [xb, y], d: [xb, y], ang: 0, txt}, () => { Ln([xa, y], [xb, y], 'QUOTE', 0.18); Ln([xa, y - 1.3], [xa, y + 1.3], 'QUOTE', 0.18); Ln([xb, y - 1.3], [xb, y + 1.3], 'QUOTE', 0.18); T([(xa + xb) / 2, y + 1], txt, 2.1, 'QUOTE', 'center'); });
@@ -2424,6 +2424,15 @@
         HK.forEach((H, j) => { const ls = lugs.filter(l => (l.hk || 0) === j); if (!ls.length) return; const l0 = ls[0], lz = pm(l0.L), hq = pm(H);
           const xs = ls.map(l => pm(l.L)[0]), outL = !multi || hq[0] < cp[0], x = multi ? (outL ? Math.min(...xs) - 19 : Math.max(...xs) + 19) : hq[0] - 10; if (gen) vdH(lz[1], hq[1], x, mm(H[2] - l0.L[2]), outL); else vd(lz[1], hq[1], x, mm(H[2] - l0.L[2])); });
       }
+      if (k === 'side' && multi) { // quote dai punti di presa all'asse del baricentro, sotto il pezzo: una riga per valore
+        const yB = map(0, h.vmin)[1], xs = [];
+        lugs.forEach(l => { const x = pm(l.L)[0]; if (!xs.some(o => Math.abs(o.x - x) < 0.6)) xs.push({x, l}); });
+        xs.sort((a, c) => Math.abs(a.x - cp[0]) - Math.abs(c.x - cp[0])).forEach((o, ii) => { const y = yB - 7 - ii * 6;
+          Ln([o.x, pm(o.l.L)[1]], [o.x, y - 1.5], 'QUOTE', 0.1); const xa = Math.min(o.x, cp[0]), xb = Math.max(o.x, cp[0]), txt = mm(o.l.L[1]);
+          if (xb - xa >= 12) hdS(xa, xb, y, txt);
+          else { Ln([xa - 1.5, y], [xb + 1.5, y], 'QUOTE', 0.18); [xa, xb].forEach(x => { Ln([x - 1.2, y - 1.2], [x + 1.2, y + 1.2], 'QUOTE', 0.18); Ln([x, y - 1.3], [x, y + 1.3], 'QUOTE', 0.12); });
+            const right = o.x > cp[0]; T([right ? xb + 2.5 : xa - 2.5, y - 0.9], txt, 2.3, 'QUOTE', right ? 'left' : 'right'); } });
+        SIDEROWS = xs.length; }
       if (k === 'side' && !multi) { // una riga per lato del baricentro (con più gru le Y sono già in pianta) (golfari a sinistra / a destra in pianta)
         const sides = [lugs.filter(l => l.L[0] < 0), lugs.filter(l => l.L[0] >= 0)].filter(a => a.length);
         const y0q = multi ? map(0, h.vmin)[1] - 9 : Math.max(...lugs.map(l => pm(l.L)[1])) + 9;
