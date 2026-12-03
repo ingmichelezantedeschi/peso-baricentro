@@ -316,7 +316,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
 
 <script src="tcwapi.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="draw.js?v=72"></script>
+<script src="draw.js?v=73"></script>
 <script>
 (async function () {
   const $ = s => document.querySelector(s);
@@ -326,7 +326,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
   const kgt = W => W >= 1000 ? nf(W / 1000, 2) + ' t' : nf(W, 1) + ' kg';
   const setState = (t, busy) => { $('#state').innerHTML = (busy ? '<span class="spin"></span>' : '') + t; };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  const PB_VERSION = '72 (03/12/2026)';
+  const PB_VERSION = '73 (03/12/2026)';
   { const el = document.getElementById('pbVer'); if (el) el.textContent = 'Versione ' + PB_VERSION; }
   let tokenWaiter = null;
   let api, cur = null, runId = 0, timer = null, pickMode = null, hlCog = null, showIcons = true, store, SUP = null, GL = null;
@@ -1496,7 +1496,7 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
     if (!c) return; const sv = c.glift || {};
     GL = {c, g, pts: (sv.points || []).map(p => ({...p})), cnt: sv.cnt ? [...sv.cnt] : [4, 4]};
     $('#glBox').hidden = false; $('#glName').textContent = c.name;
-    $('#glN').value = String(sv.cranes || 2); $('#glW').value = dec(sv.W || c.Wcalc || c.W / 1000, 2);
+    $('#glN').value = String(sv.cranes || 2); $('#glW').value = dec(c.Wcalc || c.W / 1000, 2); // sempre il peso della scheda del baricentro (dal modello o scritto a mano)
     $('#glH').value = dec(sv.H || 6, 2); $('#glFix').checked = !!sv.fix; $('#glL').value = dec(sv.L || 8, 2);
     glMsg(`Baricentro "${esc(c.name)}": ${nf(c.Wcalc || c.W / 1000, 2)} t. ` + (GL.pts.length ? `Punti salvati: ${GL.pts.length}.` : 'Nessun punto di presa: scegli tu dove prendere il carico, gru per gru.'));
     glFillCopy(); glCompute(); glHighlight();
@@ -1571,7 +1571,13 @@ table.lt td{padding:5px 6px;border-bottom:1px solid #eef0ef;font-family:var(--m)
     glMsg(`${add.length} punti aggiunti alla gru ${k + 1}` + (got.length > free ? ` <span class="warn">(selezionati ${got.length}, presi i primi ${free})</span>` : '') + '.');
     glCompute(); glHighlight();
   }
-  ['#glN', '#glH', '#glL', '#glFix', '#glBal', '#glW'].forEach(k => $(k).onchange = () => glCompute());
+  ['#glN', '#glH', '#glL', '#glFix', '#glBal'].forEach(k => $(k).onchange = () => glCompute());
+  // peso scritto a mano: diventa il peso di calcolo del baricentro (lo stesso di golfari, appoggi e scheda)
+  $('#glW').onchange = () => { if (!GL) return; const c = GL.c, v = numv('#glW'), wm = c.W / 1000;
+    const nv = v > 0 && Math.abs(v - wm) >= 0.005 ? Math.round(v * 1000) / 1000 : null;
+    if (!(v > 0)) $('#glW').value = dec(c.Wcalc || wm, 2);
+    if ((c.Wcalc || null) !== nv) { if (nv) c.Wcalc = nv; else delete c.Wcalc; c.ed = Date.now(); save(); render(); }
+    glCompute(); };
   $('#glHl').onclick = () => { glHighlight(); drawIcons(); glMsg('Punti di presa evidenziati in magenta nel modello.'); };
   $('#glClose').onclick = async () => { $('#glBox').hidden = true; GL = null; await clearHighlight(); drawIcons(); };
   $('#glSave').onclick = async () => { if (!GL) return; const cfg = glCfg(), r = GL.res;
